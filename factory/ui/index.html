@@ -69,11 +69,22 @@ td .play { background: none; border: 1px solid var(--line); color: var(--text); 
 .spec { font-size: 14px; color: #c8ccd8; flex: 1; min-width: 220px; }
 .spec b { color: var(--text); }
 .pill { display: inline-block; background: #ffc53d22; color: var(--accent); border-radius: 999px; padding: 1px 10px; font-weight: 600; }
+.top { position: sticky; top: 0; z-index: 5; background: var(--bg); }
+.story { padding: 16px 28px 18px; border-bottom: 1px solid var(--line); min-height: 112px; }
+.story .step { font: 600 13px "IBM Plex Mono", monospace; color: var(--accent); letter-spacing: .08em; text-transform: uppercase; }
+.story .line { font-size: 28px; font-weight: 700; line-height: 1.3; margin-top: 4px; }
+.story .sub { font-size: 17px; color: #c8ccd8; margin-top: 4px; }
+.story.bad .step, .story.bad .line b { color: var(--failed); }
+.story.good .step, .story.good .line b { color: var(--done); }
+.panel { transition: opacity .4s, box-shadow .4s; scroll-margin-top: 200px; }
+main.focusing .panel { opacity: .3; }
+main.focusing .panel.focus { opacity: 1; box-shadow: 0 0 0 2px var(--accent); }
 @media (max-width: 1100px) { .pipeline { grid-template-columns: repeat(4, minmax(0, 1fr)); } .grid2 { grid-template-columns: 1fr; } }
 @media (max-width: 560px) { header, main { padding-left: 16px; padding-right: 16px; } .pipeline { grid-template-columns: repeat(2, minmax(0, 1fr)); } .metric { grid-template-columns: 1fr 70px; } .metric .bar { grid-column: 1 / -1; grid-row: 2; } }
 </style>
 </head>
 <body>
+<div class="top">
 <header>
   <h1>AISEI <span>Factory</span></h1>
   <div class="meta">
@@ -87,25 +98,27 @@ td .play { background: none; border: 1px solid var(--line); color: var(--text); 
   <div class="spacer"></div>
   <button id="start">Run factory</button>
 </header>
-<main>
+<section class="story" id="story"><div class="step" id="story-step"></div><div class="line" id="story-line"></div><div class="sub" id="story-sub"></div></section>
+</div>
+<main id="main">
   <section class="pipeline" id="pipeline"></section>
   <div class="grid2">
-    <section class="panel">
-      <h2>04 Test / QA — deterministic, no LLM</h2>
+    <section class="panel" id="p-metrics">
+      <h2>04 Test — checked by code, never by an LLM</h2>
       <div id="metrics"><p class="empty">Waiting for stage 04…</p></div>
     </section>
-    <section class="panel">
-      <h2>Detect → fix → re-test</h2>
+    <section class="panel" id="p-iters">
+      <h2>Caught → fixed → re-tested</h2>
       <div class="iters" id="iters"><p class="empty">No test iterations yet.</p></div>
     </section>
   </div>
   <div class="grid2">
-    <section class="panel">
-      <h2>03 Output — app/public/generated/items.json</h2>
+    <section class="panel" id="p-items">
+      <h2>03 The lesson the agent built (items.json)</h2>
       <div id="items"><p class="empty">No generated items yet.</p></div>
     </section>
-    <section class="panel">
-      <h2>01 Input — learner diagnosis → spec</h2>
+    <section class="panel" id="p-radar">
+      <h2>01 Learner's diagnosis → spec</h2>
       <div class="radar-wrap"><svg id="radar" width="260" height="240" viewBox="-130 -120 260 240"></svg><div class="spec" id="spec"></div></div>
     </section>
   </div>
@@ -113,14 +126,17 @@ td .play { background: none; border: 1px solid var(--line); color: var(--text); 
 <script>
 const qs = new URLSearchParams(location.search);
 const API = qs.get("api") || "";
-const POLL_MS = 1500;
+const POLL_MS = 700;
 const LABELS = { "01": "Spec", "02": "Design", "03": "Build", "04": "Test / QA", "05": "Review", "06": "Deploy", "07": "Operate", "08": "Maintain" };
 const METRICS = [
-  ["positive_pass_rate", "Correct accent accepted"],
-  ["negative_reject_rate", "Wrong accents rejected"],
-  ["model_vs_kanjium_rate", "Model audio = Kanjium"],
+  ["positive_pass_rate", "Right pitch is marked right"],
+  ["negative_reject_rate", "Wrong pitch is caught"],
+  ["model_vs_kanjium_rate", "Model audio matches dictionary"],
 ];
 let last = "", artifacts = {}, audio;
+// ?fresh=1: hide the run that was there when the page opened (clean start for recording)
+let hidden = qs.get("fresh") === "1" ? undefined : null;
+const AFTER_BUILD = new Set(["done", "failed", "skipped", "display_only"]);
 
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const pct = x => `${Math.round((x ?? 0) * 100)}%`;
@@ -157,7 +173,7 @@ function renderMetrics(run, report) {
       <span class="v">${pct(m[k])}</span></div>`;
   });
   const probs = report?.consistency?.problems?.length ?? 0;
-  rows.push(`<div class="metric"><span>items.json vs Kanjium</span>
+  rows.push(`<div class="metric"><span>Accent numbers match dictionary</span>
     <div class="bar ${m.consistency_ok ? "" : "bad"}"><i style="width:${m.consistency_ok ? 100 : 100 - 100 * probs / Math.max(1, report?.items || 1)}%"></i></div>
     <span class="v">${m.consistency_ok ? "OK" : probs + " issue" + (probs > 1 ? "s" : "")}</span></div>`);
   rows.push(`<p class="empty mono" style="margin:12px 0 0">${esc(s4.summary || "")}${m.errors ? " · errors " + m.errors : ""}</p>`);
@@ -177,7 +193,7 @@ function renderIters(run) {
 }
 
 function renderItems(items, display, report) {
-  if (!items?.length) return;
+  if (!items?.length) { document.getElementById("items").innerHTML = `<p class="empty">No generated items yet.</p>`; return; }
   const bad = new Set([...(report?.consistency?.problems || []).map(p => p.item_id), ...(report?.model_vs_kanjium?.mismatches || []).map(p => p.item_id)]);
   document.getElementById("items").innerHTML = `<table><thead><tr><th>Word</th><th>Reading</th><th>Accent</th><th>Type</th><th>Learner sees</th><th></th></tr></thead><tbody>${
     items.map(it => {
@@ -189,7 +205,11 @@ function renderItems(items, display, report) {
 }
 
 function renderRadar(radar, spec) {
-  if (!radar?.axes) return;
+  if (!radar?.axes) {
+    document.getElementById("radar").innerHTML = "";
+    document.getElementById("spec").innerHTML = `<p class="empty">Waiting for stage 01…</p>`;
+    return;
+  }
   const R = 90, n = radar.axes.length;
   const pt = (i, r) => { const a = -Math.PI / 2 + 2 * Math.PI * i / n; return [r * Math.cos(a), r * Math.sin(a)]; };
   let g = "";
@@ -208,11 +228,71 @@ function renderRadar(radar, spec) {
     <p class="empty">input: ${esc(spec.input)} · written by ${esc(spec.written_by)}</p>`;
 }
 
+const plain = d => String(d)
+  .replace(/^model audio (.+?): heard (\d+), Kanjium (\d+)$/, (_, w, h, k) => `${w}: the model audio ${h === "0" ? "never drops" : "drops after mora " + h}, the dictionary says ${k === "0" ? "no drop" : "after mora " + k}`)
+  .replace(/^(.+?): not in Kanjium with a single accent$/, "$1: the dictionary can't confirm one accent for this word");
+let focusKey = "";
+function story(run, blank) {
+  const st = id => run.stages.find(s => s.id === id)?.status;
+  const its = run.iterations || [];
+  const lastIt = its[its.length - 1];
+  const who = run.learner === "shin" ? "Shin" : run.learner;
+  let step = "", line = "", sub = "", tone = "", focus = [];
+  if (blank) {
+    step = "Ready"; line = `${esc(who)} is learning Japanese. Pitch accent is the weak spot.`;
+    sub = `Press Run: the factory builds a pitch-accent teacher just for ${esc(who)}, and tests it before it ships.`;
+  } else if (run.status === "done") {
+    tone = "good"; step = "Done";
+    line = `<b>Shipped:</b> a teacher built for ${esc(who)}, verified by code, not by a human reviewer.`;
+    sub = `Next: ${esc(who)} practises, the app re-diagnoses, and the new diagnosis feeds back into 01.`;
+  } else if (st("01") === "running" || st("02") === "running") {
+    focus = ["p-radar"];
+    if (st("01") === "running") { step = "01 Spec"; line = `Start from the learner: ${esc(who)}'s diagnosis becomes the spec.`; sub = `${esc(who)}'s recordings were scored on 4 accent patterns. The weakest one is what the teacher will train.`; }
+    else { step = "02 Design"; line = "Weakest pattern: 尾高 (odaka), where the pitch drops only after the word."; sub = "The design picks minimal pairs: same sounds, different pitch, different meaning (橋 bridge / 箸 chopsticks)."; }
+  } else if (st("03") === "running") {
+    focus = ["p-items"]; step = "03 Build";
+    line = "A Claude agent writes the lesson: words, accent numbers, tips.";
+    sub = "VOICEVOX renders model audio for every word. Agents can be wrong about accents, so nothing ships yet.";
+  } else if (["running", "failed"].includes(st("04")) || (st("04") === "done" && !["05", "06", "07", "08"].some(i => ["running", "done", "skipped", "display_only"].includes(st(i))))) {
+    step = "04 Test";
+    if (lastIt && lastIt.result === "fail") {
+      tone = "bad"; focus = ["p-iters", "p-metrics"];
+      line = `<b>Caught ${lastIt.detected?.length || 0} mistake${(lastIt.detected?.length || 0) === 1 ? "" : "s"}</b> in the agent's lesson. Fixing and re-testing.`;
+      sub = (lastIt.detected || []).map(d => "✗ " + esc(plain(d))).join("<br>");
+    } else {
+      focus = ["p-metrics"];
+      line = "No LLM decides. Code checks every word against the Kanjium dictionary";
+      sub = "and measures the pitch in every model clip: does it really drop where the dictionary says?";
+    }
+  } else {
+    tone = "good"; focus = ["p-iters", "p-metrics"]; step = "04 Test — passed";
+    line = "<b>All checks green.</b> Only now does the lesson ship.";
+    sub = lastIt ? `It took ${its.length} rounds: ${its.filter(i => i.result === "fail").length} failed, then fixed, then passed.` : "";
+  }
+  const el = document.getElementById("story");
+  el.className = "story " + tone;
+  document.getElementById("story-step").textContent = step;
+  document.getElementById("story-line").innerHTML = line;
+  document.getElementById("story-sub").innerHTML = sub;
+  const main = document.getElementById("main");
+  main.classList.toggle("focusing", focus.length > 0);
+  for (const p of document.querySelectorAll(".panel")) p.classList.toggle("focus", focus.includes(p.id));
+  const fk = focus.join();
+  if (fk && fk !== focusKey) document.getElementById(focus[0]).scrollIntoView({ behavior: "smooth", block: "start" });
+  if (!fk && focusKey && run.status === "done") window.scrollTo({ top: 0, behavior: "smooth" });
+  focusKey = fk;
+}
+
 async function tick() {
   let run;
   try { run = await getJSON("/api/factory/run"); } catch { return; }
+  if (hidden === undefined) hidden = run.run_id;
+  const blank = run.run_id === hidden;
+  if (blank) run = { run_id: "–", learner: run.learner, engine: run.engine, status: "ready", iterations: [],
+                     stages: run.stages.map(s => ({ id: s.id, name: s.name, label: s.label, status: "pending" })) };
   const key = JSON.stringify(run);
   document.getElementById("start").disabled = run.status === "running";
+  if (blank) document.getElementById("start").disabled = false;
   if (key === last) return;
   last = key;
   document.getElementById("run-id").textContent = run.run_id;
@@ -222,10 +302,17 @@ async function tick() {
   document.getElementById("status").textContent = run.status;
   renderStages(run);
   renderIters(run);
+  story(run, blank);
+  if (blank) { renderMetrics(run, null); renderRadar(null); renderItems(null); return; }
   const get = async f => { try { return await getJSON(`/runs/${run.run_id}/${f}`); } catch { return null; } };
   const [report, radar, spec] = await Promise.all([get("test_report.json"), get("radar.json"), get("spec.json")]);
   renderMetrics(run, report);
   renderRadar(radar, spec);
+  const s3 = run.stages.find(s => s.id === "03");
+  if (!AFTER_BUILD.has(s3?.status)) {  // generated/ still holds the previous run's output
+    document.getElementById("items").innerHTML = `<p class="empty">${s3?.status === "running" ? "Building…" : "Waiting for stage 03…"}</p>`;
+    return;
+  }
   try {
     const [items, display] = await Promise.all([getJSON("/generated/items.json"), getJSON("/generated/display.json")]);
     renderItems(items, display, report);
@@ -241,7 +328,9 @@ document.addEventListener("click", e => {
 });
 document.getElementById("start").addEventListener("click", async () => {
   document.getElementById("start").disabled = true;
-  await fetch(API + "/api/factory/start" + (qs.get("llm") === "1" ? "?llm=1" : ""), { method: "POST" });
+  const q = new URLSearchParams();
+  for (const k of ["llm", "pace"]) if (qs.get(k)) q.set(k, qs.get(k));
+  await fetch(API + "/api/factory/start?" + q, { method: "POST" });
 });
 tick();
 setInterval(tick, POLL_MS);
