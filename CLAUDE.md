@@ -92,7 +92,7 @@ Recording format: SPEC converts to WAV on the server with ffmpeg. If Shin's envi
 The following are placeholders. Update this section once they are decided.
 
 - Python version: 3.12 (`.python-version`; `uv venv --python 3.12 .venv`). SPEC says `>=3.11`; `pydomino-prebuilt` supports 3.11–3.14
-- VOICEVOX `speaker` ID: 3 (ずんだもん ノーマル, credit 「VOICEVOX:ずんだもん」). Factory default; override with `--speaker`
+- VOICEVOX `speaker` ID: 30 (No.7 アナウンス, credit 「VOICEVOX:No.7」; non-commercial use with that credit). Factory default; override with `--speaker`
 - Server port: **TBD** (SPEC proposal: `8000`; example launch `uvicorn server.main:app --port 8000`)
 - Branching: **TBD** (proposal: each person works on their own branch, small commits, merge into `main` often. `feat/factory-pipeline` already exists but its contents are still the same as `main`)
 
@@ -151,7 +151,7 @@ To avoid waiting on each other:
 ## Credits (must be in the README and About; never delete them or overwrite them away)
 
 - Kanjium (CC BY-SA 4.0): "The pitch accent notation, verb particle data, phonetics, homonyms and other additions or modifications to EDICT, KANJIDIC or KRADFILE were provided by Uros O. through his free database." + a link to https://github.com/mifunetoshiro/kanjium and the license name. Most of the underlying data comes from EDRDG (EDICT / KANJIDIC / KRADFILE). The EDRDG attribution wording is to be verified (https://www.edrdg.org/edrdg/licence.html).
-- VOICEVOX: credit each character used, e.g. 「VOICEVOX:ずんだもん」 (「VOICEVOX:キャラクター名」 is required by the terms). Show it in the README, About, and the demo video too.
+- VOICEVOX: credit each character used, e.g. 「VOICEVOX:No.7」 (「VOICEVOX:キャラクター名」 is required by the terms). Show it in the README, About, and the demo video too.
 - pydomino (MIT), parselmouth / Praat, FastAPI, and the front-end framework are listed in the README.
 - State in About that learner recordings are not stored and not sent anywhere external.
 

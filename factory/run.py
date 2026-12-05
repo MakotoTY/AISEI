@@ -84,7 +84,7 @@ def main() -> None:
     ap.add_argument("--no-fault", action="store_true", help="no-op, kept for older callers")
     ap.add_argument("--record", action="store_true", help="save live agent responses as fixtures")
     ap.add_argument("--engine", default="auto")
-    ap.add_argument("--speaker", type=int, default=3)
+    ap.add_argument("--speaker", type=int, default=30)
     ap.add_argument("--pace", type=float, default=0.0, help="seconds to pause per stage (for the demo screen)")
     a = ap.parse_args()
 

@@ -1,6 +1,6 @@
 """Model audio for (reading, accent) via VOICEVOX ENGINE.
 
-in:  {"reading":"ハシ","accent":2,"carrier":"ガ","speaker":3,
+in:  {"reading":"ハシ","accent":2,"carrier":"ガ","speaker":30,
       "out":"app/public/generated/audio/hashi-2.wav","engine":"http://127.0.0.1:50021"}
 out: {"ok":true,"path":"...","aquestalk":"ハシ'ガ","phonemes":[...],"sample_rate":24000,"engine":"voicevox"}
 
@@ -101,7 +101,7 @@ def main(inp: dict) -> dict:
     else:
         kana = "".join(m["kana"] for m in d["hl_by_mora"])
         hl = [m["h"] for m in d["hl_by_mora"]] if inp.get("pitch", "template") == "template" else None
-        meta, kind = voicevox(engine.rstrip("/"), d["aquestalk"], kana, int(inp.get("speaker", 3)), out, hl), "voicevox"
+        meta, kind = voicevox(engine.rstrip("/"), d["aquestalk"], kana, int(inp.get("speaker", 30)), out, hl), "voicevox"
         meta["pitch"] = "template" if hl else "natural"
     return {"ok": True, "path": inp["out"], "aquestalk": d["aquestalk"], "engine": kind, **meta}
 

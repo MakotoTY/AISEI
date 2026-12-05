@@ -16,7 +16,8 @@ sys.path.insert(0, str(SKILLS / SKILL / "scripts"))
 from _common import hira_to_kata, item_id  # noqa: E402
 
 ITEM_KEYS = ("id", "surface", "reading", "accent", "moras", "type")  # Item contract (SPEC §4.0)
-SPEAKER_CREDIT = {3: "VOICEVOX:ずんだもん", 1: "VOICEVOX:ずんだもん", 2: "VOICEVOX:四国めたん"}
+SPEAKER_CREDIT = {29: "VOICEVOX:No.7", 30: "VOICEVOX:No.7", 31: "VOICEVOX:No.7",
+                  1: "VOICEVOX:ずんだもん", 3: "VOICEVOX:ずんだもん", 2: "VOICEVOX:四国めたん"}
 
 
 def render_item(it: dict, carrier: str, ctx: dict) -> dict:

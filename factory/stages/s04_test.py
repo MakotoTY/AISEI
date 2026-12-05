@@ -78,7 +78,7 @@ def run(ctx: dict) -> dict:
         try:
             if kind != "model" and not wav.exists():
                 skill("render", {"reading": it["reading"], "accent": acc, "carrier": carrier, "out": str(wav),
-                                 "speaker": ctx.get("speaker", 3), "engine": ctx["engine"]})
+                                 "speaker": ctx.get("speaker", 30), "engine": ctx["engine"]})
             # synth tones have no phonemes to align, so they use the uniform split
             r = skill("judge", {"audio": str(wav), "reading": it["reading"], "expected_accent": expected,
                                 "carrier": carrier, "params": {"no_align": True} if ctx["engine"] == "synth" else None})
@@ -147,7 +147,7 @@ def main() -> None:
 
     ap = argparse.ArgumentParser()
     ap.add_argument("--engine", default="auto")
-    ap.add_argument("--speaker", type=int, default=3)
+    ap.add_argument("--speaker", type=int, default=30)
     a = ap.parse_args()
     log = RunLog("test-only", meta={"mode": "s04 only"})
     ctx = {"dir": log.dir, "log": log, "engine": resolve_engine(a.engine), "speaker": a.speaker}
