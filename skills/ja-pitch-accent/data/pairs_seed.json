@@ -1,0 +1,10 @@
+[
+  {"reading": "アメ", "items": [{"surface": "雨", "accent": 1}, {"surface": "飴", "accent": 0}]},
+  {"reading": "ハシ", "items": [{"surface": "箸", "accent": 1}, {"surface": "橋", "accent": 2}, {"surface": "端", "accent": 0}]},
+  {"reading": "カキ", "items": [{"surface": "柿", "accent": 0}, {"surface": "牡蠣", "accent": 1}]},
+  {"reading": "ハナ", "items": [{"surface": "鼻", "accent": 0}, {"surface": "花", "accent": 2}, {"surface": "端", "accent": 1}]},
+  {"reading": "カミ", "items": [{"surface": "神", "accent": 1}, {"surface": "紙", "accent": 2}]},
+  {"reading": "アキ", "items": [{"surface": "秋", "accent": 1}, {"surface": "空き", "accent": 0}]},
+  {"reading": "イマ", "items": [{"surface": "今", "accent": 1}, {"surface": "居間", "accent": 2}]},
+  {"reading": "サケ", "items": [{"surface": "酒", "accent": 0}, {"surface": "鮭", "accent": 1}]}
+]
