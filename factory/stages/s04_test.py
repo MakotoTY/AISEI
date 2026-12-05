@@ -77,8 +77,9 @@ def run(ctx: dict) -> dict:
             if kind != "model" and not wav.exists():
                 skill("render", {"reading": it["reading"], "accent": acc, "carrier": carrier, "out": str(wav),
                                  "speaker": ctx.get("speaker", 3), "engine": ctx["engine"]})
+            # synth tones have no phonemes to align, so they use the uniform split
             r = skill("judge", {"audio": str(wav), "reading": it["reading"], "expected_accent": expected,
-                                "carrier": carrier})
+                                "carrier": carrier, "params": {"no_align": True} if ctx["engine"] == "synth" else None})
             return case, r, None
         except SkillCallError as e:
             return case, None, str(e)

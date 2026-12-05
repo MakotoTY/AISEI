@@ -5,6 +5,7 @@ import sys
 from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
+SYNTH = {"no_align": True, "core_window_center": 0.5}  # pure tones: uniform split, centred window
 
 
 def call(name, inp):
@@ -37,6 +38,7 @@ def test_synth_render_and_judge(tmp_path):
     for a in (0, 1, 2):
         wav = tmp_path / f"h{a}.wav"
         call("render", {"reading": "ハシ", "accent": a, "engine": "synth", "out": str(wav)})
-        assert call("judge", {"audio": str(wav), "reading": "ハシ", "expected_accent": a})["pass"]
+        assert call("judge", {"audio": str(wav), "reading": "ハシ", "expected_accent": a, "params": SYNTH})["pass"]
         other = (a + 1) % 3
-        assert not call("judge", {"audio": str(wav), "reading": "ハシ", "expected_accent": other})["pass"]
+        assert not call("judge", {"audio": str(wav), "reading": "ハシ", "expected_accent": other,
+                                 "params": SYNTH})["pass"]
