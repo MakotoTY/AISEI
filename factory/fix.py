@@ -1,15 +1,18 @@
 """Fix step after a failed 04.
 
-- Generated data (items.json, model wavs): items whose accent disagrees with Kanjium are rewritten from
-  lookup and re-rendered. This is how the planted demo fault gets fixed.
+- With the build agent: QA failures go back to the agent, which may call lookup.py and returns a corrected
+  proposal; 03's assembly re-runs on it.
+- Without it (or if it fails): items whose accent disagrees with Kanjium are rewritten from lookup and
+  re-rendered, or words whose audio drifts are dropped.
 - Source: only skills/ja-pitch-accent/data/judge_params.json may change; any other source diff is reverted.
 """
 from __future__ import annotations
 
 from pathlib import Path
 
+from . import agent
 from .common import GENERATED, ROOT, SKILLS, read_json, skill
-from .stages.s03_build import build_item, write_items
+from .stages.s03_build import assemble, build_item, items_from_proposal, write_items
 
 ALLOWED = SKILLS / "ja-pitch-accent" / "data" / "judge_params.json"
 WATCH = ("skills", "factory", "senseicore", "server")
@@ -82,11 +85,39 @@ def drop_drifting(report: dict) -> list[str]:
     return notes
 
 
-def run(report: dict, ctx: dict) -> dict:
+def fix_by_agent(report: dict, ctx: dict, n: int) -> list[str]:
+    name = f"s03_fix_{n}"
+    if not ctx.get("proposal") or not agent.available(ctx, name):
+        return []
+    items = read_json(GENERATED / "items.json")
+    failures = agent.failures_for_agent(report, items)
+    try:
+        res = agent.call(name, agent.fix_prompt(ctx["proposal"], failures), ctx, tools=agent.FIX_TOOLS)
+    except agent.AgentUnavailable:
+        return []
+    new_items, _ = items_from_proposal(res["response"], ctx["plan"]["carrier"])
+    if not new_items:
+        return []
+    old = {(it["surface"], it["reading"]): it["accent"] for it in items}
+    new = {(it["surface"], it["reading"]): it["accent"] for it in new_items}
+    notes = [f"agent: {s} {old[(s, r)]}→{a}" for (s, r), a in new.items() if (s, r) in old and old[(s, r)] != a]
+    notes += [f"agent: dropped {s}" for (s, r) in old if (s, r) not in new]
+    notes += [f"agent: added {s} ({a})" for (s, r), a in new.items() if (s, r) not in old]
+    ctx["proposal"] = res["response"]
+    agent.save_proposal(ctx, res["response"], f"_fix{n}")
+    assemble(new_items, ctx, res["response"].get("tips"))
+    return notes or ["agent: no change"]
+
+
+def run(report: dict, ctx: dict, n: int = 1) -> dict:
     before = snapshot()
-    notes = fix_generated(report, ctx)
+    notes = fix_by_agent(report, ctx, n)
+    by = "agent" if notes else "rule"
+    if not notes:
+        notes = fix_generated(report, ctx)
     if not notes:
         notes = drop_drifting(report)
     # threshold tuning (judge_params.json) would go here; nothing else in source may change
     reverted = revert_outside_allowed(before)
-    return {"fix": "; ".join(notes) or "no automatic fix found", "changed": bool(notes), "reverted": reverted}
+    changed = bool(notes) and notes != ["agent: no change"]
+    return {"fix": "; ".join(notes) or "no automatic fix found", "by": by, "changed": changed, "reverted": reverted}
