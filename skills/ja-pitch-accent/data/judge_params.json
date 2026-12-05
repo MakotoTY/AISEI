@@ -3,5 +3,6 @@
   "pitch_floor_hz": 75,
   "pitch_ceiling_hz": 600,
   "core_window_ratio": 0.6,
-  "min_voiced_moras_ratio": 0.7
+  "min_voiced_moras_ratio": 0.7,
+  "core_window_center": 0.65
 }

@@ -97,6 +97,19 @@ def _quiet_stdout():
         os.close(saved)
 
 
+_ALIGNER = None
+
+
+def _aligner():
+    global _ALIGNER
+    if _ALIGNER is None:
+        import pydomino  # type: ignore
+
+        with _quiet_stdout():
+            _ALIGNER = pydomino.Aligner()
+    return _ALIGNER
+
+
 def _pydomino_windows(path: Path, morae: list[str]) -> list[tuple[float, float, float, float]] | None:
     """Per mora: (mora_start, mora_end, vowel_start, vowel_end) in seconds, or None if unavailable."""
     try:
@@ -110,7 +123,7 @@ def _pydomino_windows(path: Path, morae: list[str]) -> list[tuple[float, float, 
     try:
         y = parselmouth.Sound(str(path)).convert_to_mono().resample(16000).values[0].astype(np.float32)
         with _quiet_stdout():
-            seg = pydomino.Aligner().align(y, " ".join(["pau", *flat, "pau"]), 3)
+            seg = _aligner().align(y, " ".join(["pau", *flat, "pau"]), 3)
     except Exception:  # noqa: BLE001
         return None
     seg = [s for s in seg if s[2] != "pau"]
