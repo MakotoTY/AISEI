@@ -5,6 +5,8 @@ in:  {"reading":"ハシ","accent":2,"carrier":"ガ","speaker":3,
 out: {"ok":true,"path":"...","aquestalk":"ハシ'ガ","phonemes":[...],"sample_rate":24000,"engine":"voicevox"}
 
 engine "synth" writes a pitch-tone stand-in (one tone per mora, H/L from display) for offline tests.
+pitch "template" (default) sets each mora's VOICEVOX pitch from the dictionary H/L pattern (a teacher's
+clear contour, ~3.5 semitones); "natural" keeps VOICEVOX's own prosody.
 """
 from __future__ import annotations
 
@@ -20,6 +22,7 @@ from pathlib import Path
 from _common import REPO_ROOT, fail, run
 from display import render_display
 
+PITCH_STEP = 0.1  # ln(Hz) above/below the phrase mean for H/L (~3.5 st apart)
 SYNTH_RATE = 16000
 SYNTH_HZ = {True: 220.0, False: 165.0}  # H / L, ~5 semitones apart
 MORA_SEC = 0.16
@@ -31,11 +34,24 @@ def _post(url: str, body: bytes | None = None, ctype: str = "application/json") 
         return r.read()
 
 
-def voicevox(engine: str, aquestalk: str, kana: str, speaker: int, out: Path) -> dict:
+def apply_template(phrases: list[dict], hl: list[bool]) -> None:
+    moras = [m for ph in phrases for m in ph["moras"]]
+    voiced = [m["pitch"] for m in moras if m["pitch"] > 0]
+    if len(moras) != len(hl) or not voiced:
+        return
+    mean = sum(voiced) / len(voiced)
+    for m, h in zip(moras, hl):
+        if m["pitch"] > 0:
+            m["pitch"] = mean + (PITCH_STEP if h else -PITCH_STEP)
+
+
+def voicevox(engine: str, aquestalk: str, kana: str, speaker: int, out: Path, hl: list[bool] | None) -> dict:
     q = lambda **kw: urllib.parse.urlencode(kw)  # noqa: E731
     try:
         query = json.loads(_post(f"{engine}/audio_query?{q(text=kana, speaker=speaker)}"))
         phrases = json.loads(_post(f"{engine}/accent_phrases?{q(text=aquestalk, speaker=speaker, is_kana='true')}"))
+        if hl:
+            apply_template(phrases, hl)
         query["accent_phrases"] = phrases
         wav = _post(f"{engine}/synthesis?{q(speaker=speaker)}", json.dumps(query).encode("utf-8"))
     except (urllib.error.URLError, ConnectionError, TimeoutError) as e:
@@ -84,7 +100,9 @@ def main(inp: dict) -> dict:
         meta, kind = synth([m["h"] for m in d["hl_by_mora"]], out), "synth"
     else:
         kana = "".join(m["kana"] for m in d["hl_by_mora"])
-        meta, kind = voicevox(engine.rstrip("/"), d["aquestalk"], kana, int(inp.get("speaker", 3)), out), "voicevox"
+        hl = [m["h"] for m in d["hl_by_mora"]] if inp.get("pitch", "template") == "template" else None
+        meta, kind = voicevox(engine.rstrip("/"), d["aquestalk"], kana, int(inp.get("speaker", 3)), out, hl), "voicevox"
+        meta["pitch"] = "template" if hl else "natural"
     return {"ok": True, "path": inp["out"], "aquestalk": d["aquestalk"], "engine": kind, **meta}
 
 
