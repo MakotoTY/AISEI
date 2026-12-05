@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import os
 import traceback
 import urllib.request
 
@@ -9,18 +10,23 @@ from . import fix
 from .common import RunLog, pace
 from .stages import s01_spec, s02_design, s03_build, s04_test, s05_08
 
-VOICEVOX = "http://127.0.0.1:50021"
+VOICEVOX = os.environ.get("VOICEVOX_URL", "http://127.0.0.1:50021")  # app or Docker, any local engine
 MAX_FIXES = 3
 
 
+def engine_version(url: str) -> str | None:
+    try:
+        with urllib.request.urlopen(f"{url}/version", timeout=1) as r:
+            return r.read().decode("utf-8").strip('"\n ')
+    except OSError:
+        return None
+
+
 def resolve_engine(engine: str) -> str:
+    """auto: local VOICEVOX ENGINE if it answers, else the offline synth stand-in."""
     if engine != "auto":
         return engine
-    try:
-        urllib.request.urlopen(f"{VOICEVOX}/version", timeout=1)
-        return VOICEVOX
-    except OSError:
-        return "synth"
+    return VOICEVOX if engine_version(VOICEVOX) else "synth"
 
 
 def stage(log: RunLog, ctx: dict, sid: str, fn) -> dict:
@@ -77,7 +83,8 @@ def main() -> None:
     a = ap.parse_args()
 
     engine = resolve_engine(a.engine)
-    log = RunLog(a.learner, meta={"engine": "voicevox" if engine.startswith("http") else engine,
+    is_vv = engine.startswith("http")
+    log = RunLog(a.learner, meta={"engine": f"voicevox {engine_version(engine) or ''}".strip() if is_vv else engine,
                                   "llm": not a.no_llm})
     ctx = {"learner": a.learner, "no_llm": a.no_llm, "engine": engine, "speaker": a.speaker,
            "fault": not a.no_fault, "pace": a.pace, "dir": log.dir, "log": log, "run_id": log.run_id}
