@@ -98,8 +98,18 @@ def _to_wav(src: Path, tmpdir: Path) -> Path:
 
 
 def run_judge(wav: Path, item: dict) -> tuple[dict, int]:
+    """judge.py with pydomino alignment; if it crashes natively (pydomino segfaults on some
+    Windows builds), retry with the uniform mora split from SPEC §4.5 step 8."""
+    out, code = _run_judge_once(wav, item, None)
+    if out.get("error", {}).get("code") == "judge_crashed":
+        out, code = _run_judge_once(wav, item, {"no_align": True})
+    return out, code
+
+
+def _run_judge_once(wav: Path, item: dict, params: dict | None) -> tuple[dict, int]:
     """Call the skill's judge.py with the §2.3 stdin/stdout contract."""
-    inp = {"audio": str(wav), "reading": item["reading"], "expected_accent": item["accent"], "carrier": "ガ"}
+    inp = {"audio": str(wav), "reading": item["reading"], "expected_accent": item["accent"], "carrier": "ガ",
+           "params": params}
     env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
     r = subprocess.run([sys.executable, str(JUDGE)], input=json.dumps(inp, ensure_ascii=False).encode("utf-8"),
                        capture_output=True, cwd=ROOT, env=env, timeout=JUDGE_TIMEOUT_S)

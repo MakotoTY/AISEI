@@ -55,6 +55,23 @@ def test_judge_passes_item_to_skill_and_deletes_recording(client, fake_judge):
     assert set(Path(tempfile.gettempdir()).glob("aisei-*")) == before
 
 
+CRASHY_JUDGE = """
+import json, os, sys
+inp = json.loads(sys.stdin.buffer.read().decode("utf-8"))
+if not (inp.get("params") or {}).get("no_align"):
+    os._exit(139)  # like the native pydomino crash: no JSON on stdout
+print(json.dumps({"ok": True, "pass": True, "estimated_accent": 2, "alignment": "uniform"}))
+"""
+
+
+def test_judge_retries_uniform_when_aligner_crashes(client, tmp_path, monkeypatch):
+    p = tmp_path / "judge.py"
+    p.write_text(CRASHY_JUDGE, encoding="utf-8")
+    monkeypatch.setattr(main, "JUDGE", p)
+    r = client.post("/api/judge", data={"item_id": "hashi-2"}, files={"audio": ("a.wav", WAV, "audio/wav")})
+    assert r.status_code == 200 and r.json()["alignment"] == "uniform"
+
+
 def test_judge_unknown_item(client, fake_judge):
     r = client.post("/api/judge", data={"item_id": "nope-9"}, files={"audio": ("a.wav", WAV, "audio/wav")})
     assert r.status_code == 404 and r.json()["error"]["code"] == "unknown_item"
