@@ -121,6 +121,9 @@ const METRICS = [
   ["model_vs_kanjium_rate", "Model audio = Kanjium"],
 ];
 let last = "", artifacts = {}, audio;
+// ?fresh=1: hide the run that was there when the page opened (clean start for recording)
+let hidden = qs.get("fresh") === "1" ? undefined : null;
+const AFTER_BUILD = new Set(["done", "failed", "skipped", "display_only"]);
 
 const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const pct = x => `${Math.round((x ?? 0) * 100)}%`;
@@ -177,7 +180,7 @@ function renderIters(run) {
 }
 
 function renderItems(items, display, report) {
-  if (!items?.length) return;
+  if (!items?.length) { document.getElementById("items").innerHTML = `<p class="empty">No generated items yet.</p>`; return; }
   const bad = new Set([...(report?.consistency?.problems || []).map(p => p.item_id), ...(report?.model_vs_kanjium?.mismatches || []).map(p => p.item_id)]);
   document.getElementById("items").innerHTML = `<table><thead><tr><th>Word</th><th>Reading</th><th>Accent</th><th>Type</th><th>Learner sees</th><th></th></tr></thead><tbody>${
     items.map(it => {
@@ -189,7 +192,11 @@ function renderItems(items, display, report) {
 }
 
 function renderRadar(radar, spec) {
-  if (!radar?.axes) return;
+  if (!radar?.axes) {
+    document.getElementById("radar").innerHTML = "";
+    document.getElementById("spec").innerHTML = `<p class="empty">Waiting for stage 01…</p>`;
+    return;
+  }
   const R = 90, n = radar.axes.length;
   const pt = (i, r) => { const a = -Math.PI / 2 + 2 * Math.PI * i / n; return [r * Math.cos(a), r * Math.sin(a)]; };
   let g = "";
@@ -211,8 +218,13 @@ function renderRadar(radar, spec) {
 async function tick() {
   let run;
   try { run = await getJSON("/api/factory/run"); } catch { return; }
+  if (hidden === undefined) hidden = run.run_id;
+  const blank = run.run_id === hidden;
+  if (blank) run = { run_id: "–", learner: run.learner, engine: run.engine, status: "ready", iterations: [],
+                     stages: run.stages.map(s => ({ id: s.id, name: s.name, label: s.label, status: "pending" })) };
   const key = JSON.stringify(run);
   document.getElementById("start").disabled = run.status === "running";
+  if (blank) document.getElementById("start").disabled = false;
   if (key === last) return;
   last = key;
   document.getElementById("run-id").textContent = run.run_id;
@@ -222,10 +234,16 @@ async function tick() {
   document.getElementById("status").textContent = run.status;
   renderStages(run);
   renderIters(run);
+  if (blank) { renderMetrics(run, null); renderRadar(null); renderItems(null); return; }
   const get = async f => { try { return await getJSON(`/runs/${run.run_id}/${f}`); } catch { return null; } };
   const [report, radar, spec] = await Promise.all([get("test_report.json"), get("radar.json"), get("spec.json")]);
   renderMetrics(run, report);
   renderRadar(radar, spec);
+  const s3 = run.stages.find(s => s.id === "03");
+  if (!AFTER_BUILD.has(s3?.status)) {  // generated/ still holds the previous run's output
+    document.getElementById("items").innerHTML = `<p class="empty">${s3?.status === "running" ? "Building…" : "Waiting for stage 03…"}</p>`;
+    return;
+  }
   try {
     const [items, display] = await Promise.all([getJSON("/generated/items.json"), getJSON("/generated/display.json")]);
     renderItems(items, display, report);
