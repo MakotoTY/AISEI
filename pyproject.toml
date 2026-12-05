@@ -1,0 +1,24 @@
+[project]
+name = "aisei"
+version = "0.1.0"
+description = "AISEI: a software factory that builds personal pronunciation teachers"
+requires-python = ">=3.11,<3.15"
+dependencies = [
+  "numpy",
+  "praat-parselmouth",
+  "pydomino-prebuilt",
+  "fastapi",
+  "uvicorn",
+  "python-multipart",
+  "httpx",
+]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[tool.setuptools.packages.find]
+include = ["senseicore*", "factory*", "server*"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
