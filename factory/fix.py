@@ -62,9 +62,31 @@ def fix_generated(report: dict, ctx: dict) -> list[str]:
     return notes
 
 
+def drop_drifting(report: dict) -> list[str]:
+    """Data matches Kanjium but the model audio does not: drop the word (SPEC §5 allows this),
+    and drop partners left without a minimal pair."""
+    bad = {m["item_id"] for m in report["model_vs_kanjium"]["mismatches"]}
+    if not bad:
+        return []
+    items = read_json(GENERATED / "items.json")
+    display = read_json(GENERATED / "display.json")
+    keep = [it for it in items if it["id"] not in bad]
+    lonely = {it["id"] for it in keep
+              if not any(o["reading"] == it["reading"] and o["accent"] != it["accent"] for o in keep)}
+    notes = [f"dropped {it['surface']} ({it['id']}): VOICEVOX audio drifts from Kanjium" for it in items
+             if it["id"] in bad]
+    notes += [f"dropped {it['surface']} ({it['id']}): no minimal-pair partner left" for it in keep
+              if it["id"] in lonely]
+    keep = [it for it in keep if it["id"] not in lonely]
+    write_items(keep, {it["id"]: display[it["id"]] for it in keep if it["id"] in display})
+    return notes
+
+
 def run(report: dict, ctx: dict) -> dict:
     before = snapshot()
     notes = fix_generated(report, ctx)
+    if not notes:
+        notes = drop_drifting(report)
     # threshold tuning (judge_params.json) would go here; nothing else in source may change
     reverted = revert_outside_allowed(before)
     return {"fix": "; ".join(notes) or "no automatic fix found", "changed": bool(notes), "reverted": reverted}
