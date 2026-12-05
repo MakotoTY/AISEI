@@ -30,7 +30,8 @@ def consistency(items: list[dict]) -> tuple[list[dict], dict]:
         found = skill("lookup", {"mode": "entry", "surface": it["surface"], "reading": it["reading"]})["entries"]
         single = [e["accent"][0] for e in found if len(e["accent"]) == 1]
         if not single:
-            problems.append({"item_id": it["id"], "check": "in_kanjium", "detail": "not in Kanjium (single accent)"})
+            problems.append({"item_id": it["id"], "check": "in_kanjium", "surface": it["surface"],
+                             "detail": f"{it['surface']} ({it['reading']}): not in Kanjium with a single accent"})
             continue
         truth[it["id"]] = single[0]
         if it["accent"] != single[0]:
@@ -42,7 +43,8 @@ def consistency(items: list[dict]) -> tuple[list[dict], dict]:
     for it in items:
         if it["id"] in truth and not any(o["reading"] == it["reading"] and truth.get(o["id"], -1) != truth[it["id"]]
                                          for o in items if o is not it):
-            problems.append({"item_id": it["id"], "check": "minimal_pair", "detail": "no partner with another accent"})
+            problems.append({"item_id": it["id"], "check": "minimal_pair",
+                             "detail": f"{it['surface']}: no partner with another accent"})
     return problems, truth
 
 
@@ -76,7 +78,7 @@ def run(ctx: dict) -> dict:
         try:
             if kind != "model" and not wav.exists():
                 skill("render", {"reading": it["reading"], "accent": acc, "carrier": carrier, "out": str(wav),
-                                 "speaker": ctx.get("speaker", 3), "engine": ctx["engine"]})
+                                 "speaker": ctx.get("speaker", 30), "engine": ctx["engine"]})
             # synth tones have no phonemes to align, so they use the uniform split
             r = skill("judge", {"audio": str(wav), "reading": it["reading"], "expected_accent": expected,
                                 "carrier": carrier, "params": {"no_align": True} if ctx["engine"] == "synth" else None})
@@ -145,7 +147,7 @@ def main() -> None:
 
     ap = argparse.ArgumentParser()
     ap.add_argument("--engine", default="auto")
-    ap.add_argument("--speaker", type=int, default=3)
+    ap.add_argument("--speaker", type=int, default=30)
     a = ap.parse_args()
     log = RunLog("test-only", meta={"mode": "s04 only"})
     ctx = {"dir": log.dir, "log": log, "engine": resolve_engine(a.engine), "speaker": a.speaker}

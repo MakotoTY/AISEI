@@ -1,0 +1,87 @@
+{
+  "name": "s03_build",
+  "recorded": "2026-12-05T19:06:12+09:00",
+  "prompt": "You are the build agent of AISEI, a software factory that builds a pitch-accent trainer for one learner.\n\nSkill notes (Japanese Tokyo-style pitch accent):\n\n\n# Japanese (Tokyo-style) pitch accent\n\n## Scope\n- Covers only word-level accent in Tokyo-style (standard) Japanese. Kyoto-Osaka style (Kansai) will be added later as a separate tier. Not handled today.\n- Accent changes within sentences, compounds, or phrases are not handled.\n\n## Morae\n- A mora is the length of one kana. 「きゃ」 is 1 mora; 「っ」, 「ん」, and 「ー」 are each 1 mora.\n- Examples: あめ = 2 morae, がっこう = 4 morae (が・っ・こ・う), とうきょう = 4 morae.\n\n## Rules\n1. The 1st and 2nd morae differ in pitch (except in 1-mora words).\n2. Once the pitch falls, it does not rise again within the same word.\n3. The high part of a word is a single contiguous stretch.\n\n## Accent-nucleus number\n- Number n = \"the pitch falls right after the n-th mora\". 0 = no fall.\n- Pattern names: 0 = heiban (平板), 1 = atamadaka (頭高), 2 or more but before the word's last mora = nakadaka (中高), n = the word's mora count = odaka (尾高).\n- Never recall accent numbers from memory. Always look them up with `scripts/lookup.py` (Kanjium).\n- Heiban and odaka sound the same on the bare word. Attach a particle (「が」) and distinguish them by whether the particle falls. When having learners say a word, always have them say it as 「〇〇が」.\n\n## Notation (shown to the learner)\n- `]` = fall (the mora right before it is the last high one), `[` = rise.\n- Rule: put `[` after the 1st mora (omit it when the nucleus is 1). When the nucleus n ≥ 1, put `]` after the n-th mora. Write it in the form with the particle attached.\n- Example: `{\"reading\":\"ハシ\",\"accent\":2}` → `ハ[シ]ガ` (output of `display.py`).\n- Internally it is kept as kana + number. `[ ]`, H/L (`HLL`), and VOICEVOX's `'` notation are all generated mechanically from this number (`display.py`). Humans do not write `'`.\n\n## How judgment works\n- The only thing examined is the position of the fall in F0 (voice pitch). Vowel quality (formants) is not examined.\n- The rise is not used for scoring, because it can be unclear when the 1st mora is a heavy syllable. Pass/fail is decided by whether the fall is in the right place.\n- Judgment is a match of \"is the fall after the n-th mora (0 = no fall)\". No partial credit or graded scoring.\n- Differences in speakers' voice pitch are absorbed by measuring relative to the median of the whole utterance (in semitones).\n- Thresholds live in `data/judge_params.json` (the only file the factory's fix loop may change).\n- Words not in the dictionary return \"unknown\". Do not guess an accent.\n\n## Scripts used\nAll scripts read one JSON object on stdin and write one JSON object on stdout (`{\"ok\": true, ...}` or `{\"ok\": false, \"error\": {...}}`). Run from the repository root: `python skills/ja-pitch-accent/scripts/<name>.py < in.json`.\n\n| script | Role |\n|---|---|\n| `lookup` | Kanjium entries (`mode: entry`), minimal pairs (`mode: minimal_pairs`, `seed` or `auto`), `verify_seed` |\n| `display` | `[ ]` notation, H/L, VOICEVOX `'` notation |\n| `perturb` | Wrong-accent variants for negative tests (minimal-pair partners first) |\n| `render` | Model audio via VOICEVOX ENGINE (`engine: \"synth\"` gives a pitch-tone stand-in for tests) |\n| `judge` | Estimate the accent of a recording and compare it with the expected one |\n| `diagnose` | Per-pattern accuracy (radar axes) from attempt results |\n\nIn stage 04 testing, factory code calls them directly. No LLM is in that loop.\n\n## Limitations\nWord-level, Tokyo-style only. Assumes utterances with the particle 「が」 attached. Words with multiple accents in Kanjium (such as `0,2`) are not used in minimal pairs. When the recording environment is poor (noise, F0 cannot be extracted), it cannot judge and returns `unvoiced`.\n\n## Data and credits\n`data/accents.txt` is Kanjium's raw accent data, unmodified, under CC BY-SA 4.0 (`data/LICENSE-kanjium.txt`, `data/ATTRIBUTION.md`).\n\n\nThe dictionary tool (lookup.py) is NOT available in this step. Propose from your own knowledge; a separate QA\nstage will verify every number against a dictionary and against audio, so do not hedge.\n\nLearner spec: {\"target\": {\"axis\": \"pitch.odaka\", \"label\": \"尾高\", \"score\": 0.33}, \"confusions\": [{\"expected\": 2, \"estimated\": 0, \"count\": 2}], \"practice_policy\": \"Focus on odaka words paired with heiban minimal-pair partners, always said with 「が」 so the drop onto the particle can be heard and judged, plus a few nakadaka items for review. Take every accent from lookup.py (Kanjium) and play the model audio with the [ ] notation, so the learner hears and sees where the fall is before recording.\"}\n\nPropose 5 minimal-pair groups (same reading, different accent) of common words that train the\nweakest pattern (尾高). Each group has 2-3 words with single-kanji or two-kanji surfaces and\n2-3 mora readings. For each word give the Tokyo accent nucleus number (0 = heiban).\nAlso give one short learner tip in Japanese per group (no accent numbers in tips).\n\nReply with one JSON object only:\n{\"groups\":[{\"reading\":\"ハシ\",\"items\":[{\"surface\":\"橋\",\"accent\":2}]}],\"tips\":{\"ハシ\":\"...\"}}",
+  "response": {
+    "groups": [
+      {
+        "reading": "ハシ",
+        "items": [
+          {
+            "surface": "橋",
+            "accent": 2
+          },
+          {
+            "surface": "端",
+            "accent": 0
+          },
+          {
+            "surface": "箸",
+            "accent": 1
+          }
+        ]
+      },
+      {
+        "reading": "ハナ",
+        "items": [
+          {
+            "surface": "花",
+            "accent": 2
+          },
+          {
+            "surface": "鼻",
+            "accent": 0
+          }
+        ]
+      },
+      {
+        "reading": "ハタ",
+        "items": [
+          {
+            "surface": "旗",
+            "accent": 2
+          },
+          {
+            "surface": "畑",
+            "accent": 0
+          }
+        ]
+      },
+      {
+        "reading": "シタ",
+        "items": [
+          {
+            "surface": "舌",
+            "accent": 2
+          },
+          {
+            "surface": "下",
+            "accent": 0
+          }
+        ]
+      },
+      {
+        "reading": "ハチ",
+        "items": [
+          {
+            "surface": "鉢",
+            "accent": 2
+          },
+          {
+            "surface": "蜂",
+            "accent": 0
+          }
+        ]
+      }
+    ],
+    "tips": {
+      "ハシ": "「橋が」は「が」でストンと下げ、「端が」は「が」まで高いまま続けましょう。",
+      "ハナ": "「花が」は「ナ」まで上げてから「が」で落とすのがコツ。「鼻が」は落とさずに平らに言い切ります。",
+      "ハタ": "「旗が」の「が」は低く、「畑が」の「が」は高いまま。助詞の高さに耳を集中しましょう。",
+      "シタ": "「舌が」は最後の「が」で声を下げ、「下が」は下げずに平らに。録音前にお手本を何度か聞き比べましょう。",
+      "ハチ": "「鉢が」は「が」で下がり、「蜂が」は下がりません。単語だけでは同じに聞こえるので、必ず「が」を付けて練習しましょう。"
+    }
+  },
+  "cost_usd": 0.1437524,
+  "turns": 1
+}

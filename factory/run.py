@@ -1,4 +1,8 @@
-"""Run the factory: python -m factory.run --learner shin [--no-llm] [--no-fault] [--engine auto|synth|URL] [--pace 1.5]"""
+"""Run the factory: python -m factory.run --learner shin [--no-llm] [--record] [--fault] [--engine auto|synth|URL] [--pace 1.5]
+
+--no-llm replays recorded agent runs (factory/fixtures/llm/); --record saves a live run there.
+--fault plants one wrong accent (fallback demo when the live agent makes no mistake).
+"""
 from __future__ import annotations
 
 import argparse
@@ -64,9 +68,9 @@ def test_and_fix(log: RunLog, ctx: dict) -> bool:
                           failed_checks=failed_checks, detected=detected, fix=None)
             return False
         pace(ctx)
-        f = fix.run(r, ctx)
+        f = fix.run(r, ctx, attempt + 1)
         log.iteration(stage="04", result="fail", metrics=out["metrics"], summary=out["summary"],
-                      failed_checks=failed_checks, detected=detected, fix=f["fix"], reverted=f["reverted"])
+                      failed_checks=failed_checks, detected=detected, fix=f["fix"], fix_by=f["by"], reverted=f["reverted"])
         if not f["changed"]:
             return False
     return False
@@ -76,9 +80,11 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--learner", default="shin")
     ap.add_argument("--no-llm", action="store_true")
-    ap.add_argument("--no-fault", action="store_true", help="do not plant the demo fault")
+    ap.add_argument("--fault", action="store_true", help="plant one wrong accent (fallback demo)")
+    ap.add_argument("--no-fault", action="store_true", help="no-op, kept for older callers")
+    ap.add_argument("--record", action="store_true", help="save live agent responses as fixtures")
     ap.add_argument("--engine", default="auto")
-    ap.add_argument("--speaker", type=int, default=3)
+    ap.add_argument("--speaker", type=int, default=30)
     ap.add_argument("--pace", type=float, default=0.0, help="seconds to pause per stage (for the demo screen)")
     a = ap.parse_args()
 
@@ -87,7 +93,7 @@ def main() -> None:
     log = RunLog(a.learner, meta={"engine": f"voicevox {engine_version(engine) or ''}".strip() if is_vv else engine,
                                   "llm": not a.no_llm})
     ctx = {"learner": a.learner, "no_llm": a.no_llm, "engine": engine, "speaker": a.speaker,
-           "fault": not a.no_fault, "pace": a.pace, "dir": log.dir, "log": log, "run_id": log.run_id}
+           "fault": a.fault and not a.no_fault, "record": a.record, "pace": a.pace, "dir": log.dir, "log": log, "run_id": log.run_id}
     try:
         ctx["spec"] = stage(log, ctx, "01", s01_spec.run)["spec"]
         ctx["plan"] = stage(log, ctx, "02", s02_design.run)["plan"]

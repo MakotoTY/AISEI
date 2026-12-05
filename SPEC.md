@@ -331,7 +331,7 @@ Rules (word mora count n, total with the 1-mora particle N = n + 1, nucleus a):
 
 ```jsonc
 // in
-{"reading": "ハシ", "accent": 2, "carrier": "ガ", "speaker": 3,
+{"reading": "ハシ", "accent": 2, "carrier": "ガ", "speaker": 30,
  "out": "app/public/generated/audio/hashi-2.wav", "engine": "http://127.0.0.1:50021"}
 // out
 {"ok": true, "path": "app/public/generated/audio/hashi-2.wav", "aquestalk": "ハシ'ガ",
@@ -539,7 +539,7 @@ app/src/
 ## 8. Credits and licenses (must be in the README and on the About screen)
 
 - Kanjium (CC BY-SA 4.0): "The pitch accent notation, verb particle data, phonetics, homonyms and other additions or modifications to EDICT, KANJIDIC or KRADFILE were provided by Uros O. through his free database." + a link to https://github.com/mifunetoshiro/kanjium and the license name. EDRDG attribution (wording to verify).
-- VOICEVOX: credit each character used, e.g. 「VOICEVOX:ずんだもん」 (required by the character's terms). Show it on the app's credits screen, in the README, and in the demo video too.
+- VOICEVOX: credit each character used, e.g. 「VOICEVOX:No.7」 (required by the character's terms). Show it on the app's credits screen, in the README, and in the demo video too.
 - pydomino (MIT), parselmouth / Praat, FastAPI, Vue, etc. are listed in the README.
 - Learner recordings: state in About that they are not stored on the server and not sent externally.
 
@@ -589,7 +589,7 @@ Priorities: 04 works (including detect → fix → re-test) > the `/factory` scr
 - parselmouth: 0.4.7 installs, and wav loading → 16kHz mono → pydomino input, plus F0 extraction, work (with a synthetic tone).
 - Voice character terms of use: the credit 「VOICEVOX:キャラクター名」 is required.
 - Claude Code: project skills live at `.claude/skills/<name>/SKILL.md`. Symlinks to skill folders work (official docs; confirmed on macOS: Claude Code lists `ja-pitch-accent`). `claude-agent-sdk` is on PyPI.
-- VOICEVOX 0.26.3 app on an Apple Silicon Mac: the bundled engine (0.26.2) runs headless on port 50021; speaker 3 = ずんだもん ノーマル; output is 24 kHz. Running it next to many parallel judge processes exhausted memory on a 16 GB Mac, so the factory runs 2 skill processes at a time (`AISEI_WORKERS`).
+- VOICEVOX 0.26.3 app on an Apple Silicon Mac: the bundled engine (0.26.2) runs headless on port 50021; speaker 30 = No.7 アナウンス (credit 「VOICEVOX:No.7」; chosen over ずんだもん as a plainer adult voice); output is 24 kHz. Running it next to many parallel judge processes exhausted memory on a 16 GB Mac, so the factory runs 2 skill processes at a time (`AISEI_WORKERS`).
 - `pydomino-prebuilt` + `praat-parselmouth` work on macOS arm64 (Python 3.12). pydomino prints its model path to stdout, so `judge.py` redirects it to keep the JSON contract.
 
 ### To verify
