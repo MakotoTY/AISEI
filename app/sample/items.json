@@ -1,0 +1,79 @@
+[
+  {
+    "id": "ame-1",
+    "surface": "雨",
+    "reading": "アメ",
+    "accent": 1,
+    "moras": [
+      "ア",
+      "メ"
+    ],
+    "type": "頭高"
+  },
+  {
+    "id": "ame-0",
+    "surface": "飴",
+    "reading": "アメ",
+    "accent": 0,
+    "moras": [
+      "ア",
+      "メ"
+    ],
+    "type": "平板"
+  },
+  {
+    "id": "hashi-1",
+    "surface": "箸",
+    "reading": "ハシ",
+    "accent": 1,
+    "moras": [
+      "ハ",
+      "シ"
+    ],
+    "type": "頭高"
+  },
+  {
+    "id": "hashi-2",
+    "surface": "橋",
+    "reading": "ハシ",
+    "accent": 2,
+    "moras": [
+      "ハ",
+      "シ"
+    ],
+    "type": "尾高"
+  },
+  {
+    "id": "hashi-0",
+    "surface": "端",
+    "reading": "ハシ",
+    "accent": 0,
+    "moras": [
+      "ハ",
+      "シ"
+    ],
+    "type": "平板"
+  },
+  {
+    "id": "kaki-0",
+    "surface": "柿",
+    "reading": "カキ",
+    "accent": 0,
+    "moras": [
+      "カ",
+      "キ"
+    ],
+    "type": "平板"
+  },
+  {
+    "id": "kaki-1",
+    "surface": "牡蠣",
+    "reading": "カキ",
+    "accent": 1,
+    "moras": [
+      "カ",
+      "キ"
+    ],
+    "type": "頭高"
+  }
+]
