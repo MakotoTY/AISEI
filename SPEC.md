@@ -1,101 +1,101 @@
-# AISEI 実装仕様（c0mpiled-15）
+# AISEI Implementation Spec (c0mpiled-15)
 
-AISEI（AI + Sensei、「I say」と同じ発音）。コンセプト名は「AI Sensei Factory」＝学習者のデータから「あなたならではの先生」を作る Software Factory。
-この文書は Claude Code にそのまま渡す実装仕様。Shin さんにも共有する。2026-12-05 作成、提出 20:30 JST（90 秒デモ動画 + GitHub URL）。企画メモ: https://docs.google.com/document/d/1GRt28gtpavnyiq16WCQD9XyKBYuEJE9ZWmS14CdErM4/edit
+AISEI (AI + Sensei, pronounced the same as "I say"). The concept name is "AI Sensei Factory": a Software Factory that builds "a teacher made just for you" from the learner's data.
+This document is the implementation spec handed directly to Claude Code. It is also shared with Shin. Written 2026-12-05; submission at 20:30 JST (90-second demo video + GitHub URL). Planning memo: https://docs.google.com/document/d/1GRt28gtpavnyiq16WCQD9XyKBYuEJE9ZWmS14CdErM4/edit
 
 ---
 
-## 0. ひとことで
+## 0. In a nutshell
 
-工場は「学習者に何が必要か」を書いた仕様を受け取り、その人向けの先生アプリを作る。診断は工場の必須の入り口ではなく、適用例の一つである。今日のデモでは高低アクセントを取り上げ、生産されたアプリが学習者の録音を診断してレーダーチャートを出し、その結果を仕様にして工場が弱点専用の発音トレーナー（Web アプリ）を生成（または更新）する。今回の実装例は日本語（東京式アクセント）であり、全言語に対応しているとは主張しない。他の言語は Global / Specific の構成で、後からスキルを足せるという位置づけである。工場は「コードが動くか」ではなく「発音の判定が正しいか」を、お手本音声（VOICEVOX）と音声解析（pydomino + parselmouth）でテストしてから公開する。判定の知識は Agent Skill（`skills/ja-pitch-accent/`）として差し込む。
+The factory takes a spec describing "what the learner needs" and builds a teacher app for that person. Diagnosis is not a required entry point of the factory; it is one example application. Today's demo takes up pitch accent: the produced app diagnoses the learner's recordings and outputs a radar chart, that result becomes the spec, and the factory generates (or updates) a pronunciation trainer (web app) dedicated to the learner's weak point. Today's implementation example is Japanese (Tokyo-style accent), and we do not claim support for all languages. Other languages fit the Global / Specific structure and can be added later as skills. Before publishing, the factory tests not "whether the code runs" but "whether the pronunciation judgment is correct", using model audio (VOICEVOX) and speech analysis (pydomino + parselmouth). The judgment knowledge is plugged in as an Agent Skill (`skills/ja-pitch-accent/`).
 
-テーマ（Luma）との対応: 「AI エージェントで Software Factory を作る」＝ `factory/`、「YC RFS に沿ったプロダクト」＝ 生成される AISEI アプリ（AI 教師・自分のデータを自分で持つ・専門知識つき）。
+Mapping to the theme (Luma): "Build a Software Factory with AI agents" = `factory/`; "A product aligned with YC RFS" = the generated AISEI app (an AI teacher, owning your own data, with domain expertise).
 
-### 図（2 層の知識構造）との対応
+### Mapping to the diagram (two-layer knowledge structure)
 
-| 図 | 実装 |
+| Diagram | Implementation |
 |---|---|
-| 谷（03〜05 が専門知識の層を通る） | 04 テストが Skill のスクリプトで判定する |
-| 言語 specific 層（日本語） | `skills/ja-pitch-accent/`（東京式アクセントの規則・Kanjium・`[ ]` 表記・採点基準） |
-| 言語 global 層 | `senseicore/`（F0 抽出、音素アラインメント、レーダーチャート、拍分割の枠組みなど言語を問わない処理） |
-| 診断レーダーチャート → 01 → … → 08 → 09 診断 → 01 のループ | 今日の適用例では、アプリの診断レーダーが 01 の入力になり、08 のあとアプリが再診断（09）して 01 に戻る。01 はその結果（または別の仕様）から要件を書く。再診断はアプリ側（今日は簡易版のみ） |
-| 教師の経験・カン・判断 | `SKILL.md` に書く判断基準 + `judge_params.json` の閾値。雄大さん（日本語教師）が書く／直す |
+| The valley (03–05 pass through the domain-knowledge layer) | Stage 04 testing judges with the Skill's scripts |
+| Language-specific layer (Japanese) | `skills/ja-pitch-accent/` (Tokyo-style accent rules, Kanjium, `[ ]` notation, scoring criteria) |
+| Language-global layer | `senseicore/` (language-independent processing: F0 extraction, phoneme alignment, radar chart, the mora-segmentation framework, etc.) |
+| The loop: diagnostic radar chart → 01 → … → 08 → 09 diagnosis → 01 | In today's example application, the app's diagnostic radar becomes the input to 01; after 08 the app re-diagnoses (09) and returns to 01. 01 writes requirements from that result (or from another spec). Re-diagnosis is on the app side (only a simple version today) |
+| The teacher's experience, intuition, and judgment | The judgment criteria written in `SKILL.md` + the thresholds in `judge_params.json`. Written / corrected by Yudai (a Japanese-language teacher) |
 
 ---
 
-## 1. 全体構成とリポジトリ構成
+## 1. Overall architecture and repository layout
 
 ```
-<repo>/                         # Shin さんが作った GitHub リポジトリ
-├── README.md                   # 提出用。概要・起動手順・クレジット（§8）
-├── SPEC.md                     # この文書
-├── CLAUDE.md                   # Claude Code 向けの短い注意（§9 の「やってはいけないこと」を転記）
-├── pyproject.toml              # uv / Python >=3.11。senseicore を editable install
+<repo>/                         # the GitHub repository Shin created
+├── README.md                   # for submission. Overview, setup steps, credits (§8)
+├── SPEC.md                     # this document
+├── CLAUDE.md                   # short notes for Claude Code (transcribes the "don'ts" of §9)
+├── pyproject.toml              # uv / Python >=3.11. editable install of senseicore
 ├── .claude/skills/
-│   └── ja-pitch-accent -> ../../skills/ja-pitch-accent   # シンボリックリンク（要確認: §10）
-├── skills/                     # 言語 specific 層。1 フォルダ = 1 スキル（§2）
-│   ├── _template/              # 新スキルの雛形（SKILL.md とスクリプトの空実装）
+│   └── ja-pitch-accent -> ../../skills/ja-pitch-accent   # symlink (to verify: §10)
+├── skills/                     # language-specific layer. 1 folder = 1 skill (§2)
+│   ├── _template/              # scaffold for new skills (SKILL.md and empty script implementations)
 │   └── ja-pitch-accent/
 │       ├── SKILL.md
 │       ├── scripts/{lookup,display,diagnose,perturb,render,judge}.py
 │       ├── data/
-│       │   ├── accents.txt             # Kanjium 生データ（無改変）
+│       │   ├── accents.txt             # Kanjium raw data (unmodified)
 │       │   ├── LICENSE-kanjium.txt     # CC BY-SA 4.0
-│       │   ├── ATTRIBUTION.md          # 表示すべき文言（§8）
-│       │   ├── pairs_seed.json         # 手で選んだ最小対（§4.1）
-│       │   ├── diagnostic_set.json     # アプリの診断画面用の語リスト（今日の適用例。§5 の 01 の入力になる）
-│       │   └── judge_params.json       # 判定の閾値（修正エージェントが触ってよい唯一のファイル）
-│       └── tests/test_contract.py      # スクリプトの入出力が規約どおりか
-├── senseicore/                 # 言語 global 層（Python パッケージ）
-│   ├── contract.py             # JSON stdin/stdout の共通ラッパ
-│   ├── audio.py                # wav 読み込み（16kHz mono）
-│   ├── f0.py                   # parselmouth で F0
-│   ├── align.py                # pydomino で音素アラインメント（+ フォールバック）
-│   ├── mora.py                 # カナ → 拍分割、拍 → 音素（日本語用。他言語は別モジュール）
-│   ├── voicevox.py             # VOICEVOX ENGINE の HTTP クライアント
-│   └── radar.py                # レーダーチャート用 JSON の組み立て
-├── factory/                    # ソフトウェアファクトリー本体（§5）
-│   ├── run.py                  # `python -m factory.run --learner shin` で 01→06 を順に実行
-│   ├── registry.py             # skills/*/SKILL.md の frontmatter を読んでスキル一覧を作る
-│   ├── llm.py                  # Claude 呼び出し（§5 冒頭）。--no-llm で固定出力に切替
+│       │   ├── ATTRIBUTION.md          # required attribution wording (§8)
+│       │   ├── pairs_seed.json         # hand-picked minimal pairs (§4.1)
+│       │   ├── diagnostic_set.json     # word list for the app's diagnosis screen (today's example application; becomes the input to 01 in §5)
+│       │   └── judge_params.json       # judgment thresholds (the only file the fix agent may touch)
+│       └── tests/test_contract.py      # checks the scripts' I/O follows the conventions
+├── senseicore/                 # language-global layer (Python package)
+│   ├── contract.py             # common JSON stdin/stdout wrapper
+│   ├── audio.py                # wav loading (16kHz mono)
+│   ├── f0.py                   # F0 with parselmouth
+│   ├── align.py                # phoneme alignment with pydomino (+ fallback)
+│   ├── mora.py                 # kana → mora segmentation, mora → phonemes (for Japanese; other languages get separate modules)
+│   ├── voicevox.py             # HTTP client for VOICEVOX ENGINE
+│   └── radar.py                # builds the radar chart JSON
+├── factory/                    # the software factory itself (§5)
+│   ├── run.py                  # `python -m factory.run --learner shin` runs 01→06 in order
+│   ├── registry.py             # reads the frontmatter of skills/*/SKILL.md to build the skill list
+│   ├── llm.py                  # Claude calls (top of §5). --no-llm switches to fixed outputs
 │   ├── stages/s01_spec.py … s08_maintain.py
-│   ├── fixtures/               # Shin さんの診断録音のサンプルと、--no-llm 用の固定出力
-│   └── runs/<run_id>/          # run.json（工程ログ）, spec.json, plan.json, test_report.json
-├── server/main.py              # FastAPI（§7.2）
-└── app/                        # 生成されるアプリ（Vue 3 + TypeScript + Vite）
-    ├── template/               # 固定の土台（手で作る）
-    ├── public/generated/       # 03 が出力: items.json, audio/*.wav
+│   ├── fixtures/               # samples of Shin's diagnostic recordings, and fixed outputs for --no-llm
+│   └── runs/<run_id>/          # run.json (stage log), spec.json, plan.json, test_report.json
+├── server/main.py              # FastAPI (§7.2)
+└── app/                        # the generated app (Vue 3 + TypeScript + Vite)
+    ├── template/               # fixed base (built by hand)
+    ├── public/generated/       # output of 03: items.json, audio/*.wav
     └── src/…                   # §7
 ```
 
-方針:
-- 土台（`app/template`, `server/`, `senseicore/`）は手で作る。工場（03）が毎回作り直すのは `app/public/generated/` と設定だけ。
-- 実行環境は Python（`uv`）+ Node。VOICEVOX ENGINE は別プロセス（§4.4）。
-- LLM 呼び出しは `claude-agent-sdk`（PyPI で存在確認、v0.2.190、`query()` と `ClaudeAgentOptions` を提供）か、`claude -p` のサブプロセス。どちらでも動くよう `factory/llm.py` に閉じ込める。API キーまたは Claude Code のログインが必要（要確認）。`--no-llm` では `factory/fixtures/` の固定出力で全工程が通ること（デモ当日の保険）。
+Principles:
+- The base (`app/template`, `server/`, `senseicore/`) is built by hand. The only things the factory (03) rebuilds each time are `app/public/generated/` and the settings.
+- The runtime is Python (`uv`) + Node. VOICEVOX ENGINE is a separate process (§4.4).
+- LLM calls use `claude-agent-sdk` (confirmed on PyPI, v0.2.190, provides `query()` and `ClaudeAgentOptions`) or a `claude -p` subprocess. Contain this in `factory/llm.py` so either works. Requires an API key or a Claude Code login (to verify). With `--no-llm`, every stage must pass using the fixed outputs in `factory/fixtures/` (insurance for demo day).
 
 ---
 
-## 2. スキルの共通規約
+## 2. Common skill conventions
 
-### 2.1 フォルダ構成（どのスキルも同じ）
+### 2.1 Folder layout (same for every skill)
 
 ```
-skills/<lang>-<domain>/        # 例: ja-pitch-accent, ja-grammar, ja-kanji, en-stress
-├── SKILL.md                   # frontmatter + 本文（LLM が読む）
-├── scripts/                   # 固定名・固定入出力（工場のコードが直接叩く）
+skills/<lang>-<domain>/        # e.g. ja-pitch-accent, ja-grammar, ja-kanji, en-stress
+├── SKILL.md                   # frontmatter + body (read by the LLM)
+├── scripts/                   # fixed names, fixed I/O (called directly by factory code)
 │   ├── lookup.py   display.py   diagnose.py   perturb.py   render.py   judge.py
-├── data/                      # 辞書・パラメータ・ライセンス
+├── data/                      # dictionaries, parameters, licenses
 └── tests/
 ```
 
-### 2.2 SKILL.md の frontmatter
+### 2.2 SKILL.md frontmatter
 
-Claude Code のスキル形式（Agent Skills 標準）に従う。`name` はフォルダ名と一致させる。
+Follows Claude Code's skill format (the Agent Skills standard). `name` must match the folder name.
 
 ```markdown
 ---
 name: ja-pitch-accent
-description: 日本語（東京式）の高低アクセントの規則と採点基準。単語のアクセント核の数字・[ ]表記・最小対の作成・お手本音声の生成・学習者音声のアクセント判定を行うときに使う。
+description: Rules and scoring criteria for Japanese (Tokyo-style) pitch accent. Use when working with a word's accent-nucleus number, [ ] notation, building minimal pairs, generating model audio, or judging the accent of a learner's recording.
 metadata:
   language: ja
   domain: pitch-accent
@@ -104,160 +104,160 @@ metadata:
 ---
 ```
 
-- `description` に「何ができるか」と「いつ使うか」を入れる（LLM が選ぶ手がかり）。
-- `metadata` の独自キーは `factory/registry.py` が読む。標準でどう扱われるかは要確認だが、読み込めなくても registry は frontmatter を自分でパースするので動作に影響しない。
-- 本文は 500 行以内を目安にする。詳しい表は `data/` に出す。
+- Put "what it can do" and "when to use it" in `description` (the cues the LLM uses to choose).
+- The custom keys in `metadata` are read by `factory/registry.py`. How the standard treats them is to be verified, but registry parses the frontmatter itself, so it works even if they are not loaded.
+- Aim for a body of 500 lines or less. Put detailed tables in `data/`.
 
-### 2.3 スクリプトの共通入出力
+### 2.3 Common script I/O
 
-- 呼び出し: `python skills/<skill>/scripts/<name>.py < in.json > out.json`（作業ディレクトリはリポジトリルート）。
-- 入力は stdin に JSON 1 個。出力は stdout に JSON 1 個。ログは stderr。
-- 成功: `{"ok": true, ...}`、終了コード 0。
-- 失敗: `{"ok": false, "error": {"code": "...", "message": "..."}}`、終了コード 1。
-- 対応しない機能（例: grammar の `render`）は `{"ok": false, "error": {"code": "not_supported"}}` を返す。
-- 共通ラッパ: `senseicore/contract.py` の `run(main_fn)` が上記を処理する。各スクリプトは `def main(inp: dict) -> dict` だけ書く。
-- 6 つの意味:
+- Invocation: `python skills/<skill>/scripts/<name>.py < in.json > out.json` (working directory is the repository root).
+- Input is one JSON object on stdin. Output is one JSON object on stdout. Logs go to stderr.
+- Success: `{"ok": true, ...}`, exit code 0.
+- Failure: `{"ok": false, "error": {"code": "...", "message": "..."}}`, exit code 1.
+- An unsupported function (e.g. `render` for grammar) returns `{"ok": false, "error": {"code": "not_supported"}}`.
+- Common wrapper: `run(main_fn)` in `senseicore/contract.py` handles the above. Each script only writes `def main(inp: dict) -> dict`.
+- What the six mean:
 
-| script | 役割 | 呼ぶ人 |
+| script | Role | Called by |
 |---|---|---|
-| `lookup` | 正解データを引く（辞書・最小対） | 02, 03, 04, LLM |
-| `display` | 学習者に見せる表記（`[ ]`、H/L、VOICEVOX 記法） | 03, app |
-| `diagnose` | 録音・記録から点数を出す（レーダーチャートの 1 軸） | アプリ（01 はその結果を使う）、08/09 |
-| `perturb` | わざと間違えた例の仕様を作る | 04 |
-| `render` | お手本（正例・負例）の音声を作る | 03, 04 |
-| `judge` | 学習者音声を採点する | 04, app |
+| `lookup` | Look up ground-truth data (dictionary, minimal pairs) | 02, 03, 04, LLM |
+| `display` | Notation shown to the learner (`[ ]`, H/L, VOICEVOX notation) | 03, app |
+| `diagnose` | Produce a score from recordings/records (one axis of the radar chart) | The app (01 uses its result), 08/09 |
+| `perturb` | Produce specs for deliberately wrong examples | 04 |
+| `render` | Produce model audio (positive and negative examples) | 03, 04 |
+| `judge` | Score a learner's recording | 04, app |
 
-### 2.4 LLM とスクリプトの両立方針
+### 2.4 How LLMs and scripts coexist
 
-- LLM（01 で仕様を文章化する、02 設計、修正エージェント）は `SKILL.md` を読んで知識を使う。スキルを使うかは LLM の判断でよい。
-- 04 テストは毎回同じ手順で回したいので、工場のコードがスクリプトを直接呼ぶ。LLM は介在させない。
-- アクセント番号は LLM に思い出させない。必ず `lookup.py` で Kanjium から引く。LLM が書いた文章に含まれるアクセント番号は、05 で辞書と照合する（余力）。
+- LLMs (writing the spec as prose in 01, design in 02, the fix agent) read `SKILL.md` and use its knowledge. Whether to use a skill is up to the LLM.
+- We want stage 04 testing to run the same procedure every time, so factory code calls the scripts directly. No LLM in the loop.
+- Never make an LLM recall accent numbers. Always look them up from Kanjium with `lookup.py`. Accent numbers appearing in LLM-written text are checked against the dictionary in 05 (if time allows).
 
-### 2.5 将来の拡張（同じ規約で足す。今日は未実装で、対応済みとは言わない）
+### 2.5 Future extensions (added with the same conventions; not implemented today, and we do not claim they are supported)
 
-| スキル | lookup | judge | 備考 |
+| Skill | lookup | judge | Notes |
 |---|---|---|---|
-| `ja-grammar` | 文法項目のルール表 | LLM + 採点基準で判定 | `perturb` は「は/が」の誤用文を作る |
-| `ja-kanji` | 漢字の読み・部首 | 読みの一致 | 辞書は別ライセンスを確認 |
-| `en-stress` | 英語の強勢辞書 | F0・強さ・長さで判定 | `senseicore` の f0 / align はそのまま使う（アラインメントの音素セットは英語用が別途必要） |
+| `ja-grammar` | Rule table of grammar points | Judged by LLM + scoring criteria | `perturb` produces sentences misusing は/が |
+| `ja-kanji` | Kanji readings and radicals | Reading match | Check the dictionary's separate license |
+| `en-stress` | English stress dictionary | Judged by F0, intensity, and duration | Reuse `senseicore`'s f0 / align as-is (alignment needs a separate English phoneme set) |
 
-新スキルは `skills/_template/` をコピー → `SKILL.md` を書く → スクリプトを実装 → `factory/registry.py` が自動で拾う。工場側のコード変更は不要にする。
+A new skill: copy `skills/_template/` → write `SKILL.md` → implement the scripts → `factory/registry.py` picks it up automatically. Make it require no code changes on the factory side.
 
 ---
 
-## 3. `ja-pitch-accent/SKILL.md` 本文の下書き
+## 3. Draft body of `ja-pitch-accent/SKILL.md`
 
-`skills/ja-pitch-accent/SKILL.md` の frontmatter（§2.2）に続けて以下を入れる。
+Put the following after the frontmatter (§2.2) of `skills/ja-pitch-accent/SKILL.md`.
 
 `````markdown
-# 日本語（東京式）の高低アクセント
+# Japanese (Tokyo-style) pitch accent
 
-## 前提
-- 対象は東京式（共通語）の単語レベルのアクセントだけ。京阪式（関西）は別の段として将来足す。今日は扱わない。
-- 文・複合語・句の途中のアクセント変化は扱わない。
+## Scope
+- Covers only word-level accent in Tokyo-style (standard) Japanese. Kyoto-Osaka style (Kansai) will be added later as a separate tier. Not handled today.
+- Accent changes within sentences, compounds, or phrases are not handled.
 
-## 拍（モーラ）
-- 拍はかな 1 つ分の長さ。「きゃ」は 1 拍、「っ」「ん」「ー」はそれぞれ 1 拍。
-- 例: あめ = 2 拍、がっこう = 4 拍（が・っ・こ・う）、とうきょう = 4 拍。
+## Morae
+- A mora is the length of one kana. 「きゃ」 is 1 mora; 「っ」, 「ん」, and 「ー」 are each 1 mora.
+- Examples: あめ = 2 morae, がっこう = 4 morae (が・っ・こ・う), とうきょう = 4 morae.
 
-## 規則
-1. 1 拍目と 2 拍目の高さは違う（1 拍語を除く）。
-2. 一度下がったら、同じ語の中では上がらない。
-3. 語の中で高い部分は 1 つのまとまりだけ。
+## Rules
+1. The 1st and 2nd morae differ in pitch (except in 1-mora words).
+2. Once the pitch falls, it does not rise again within the same word.
+3. The high part of a word is a single contiguous stretch.
 
-## アクセント核の数字
-- 数字 n = 「n 拍目の直後で下がる」。0 = 下がらない。
-- 型の名前: 0 = 平板、1 = 頭高、2 以上で語の最終拍より前 = 中高、n = 語の拍数 = 尾高。
-- 例: あめ(雨) = 1（`ア]メ`）、あめ(飴) = 0、はし(箸) = 1、はし(橋) = 2（尾高）、はし(端) = 0、かき(柿) = 0、かき(牡蠣) = 1。（Kanjium の値）
-- 平板と尾高は、語だけでは同じに聞こえる。助詞（「が」）を付けて、助詞が下がるかで区別する。学習者に言ってもらうときは必ず「〇〇が」で言わせる。
+## Accent-nucleus number
+- Number n = "the pitch falls right after the n-th mora". 0 = no fall.
+- Pattern names: 0 = heiban (平板), 1 = atamadaka (頭高), 2 or more but before the word's last mora = nakadaka (中高), n = the word's mora count = odaka (尾高).
+- Examples: あめ(雨) = 1 (`ア]メ`), あめ(飴) = 0, はし(箸) = 1, はし(橋) = 2 (odaka), はし(端) = 0, かき(柿) = 0, かき(牡蠣) = 1. (Kanjium values)
+- Heiban and odaka sound the same on the bare word. Attach a particle (「が」) and distinguish them by whether the particle falls. When having learners say a word, always have them say it as 「〇〇が」.
 
-## 表記（学習者に見せる）
-- `]` = 下がり目（その直前の拍が最後の高）、`[` = 上がり目。
-- 規則: 1 拍目の後ろに `[`（核が 1 のときは付けない）。核 n ≥ 1 のときは n 拍目の後ろに `]`。助詞を付けた形で書く。
-- 例（助詞「ガ」付き）: 雨 = `ア]メガ`、飴 = `ア[メガ`、箸 = `ハ]シガ`、橋 = `ハ[シ]ガ`、端 = `ハ[シガ`。
-- 内部ではカナ + 数字（`アメ, 1`）で持つ。`[ ]`、H/L（`HLL`）、VOICEVOX の `'` 記法は全部この数字から機械的に作る（`display.py`）。人が `'` を書かない。
+## Notation (shown to the learner)
+- `]` = fall (the mora right before it is the last high one), `[` = rise.
+- Rule: put `[` after the 1st mora (omit it when the nucleus is 1). When the nucleus n ≥ 1, put `]` after the n-th mora. Write it in the form with the particle attached.
+- Examples (with the particle 「ガ」): 雨 = `ア]メガ`, 飴 = `ア[メガ`, 箸 = `ハ]シガ`, 橋 = `ハ[シ]ガ`, 端 = `ハ[シガ`.
+- Internally it is kept as kana + number (`アメ, 1`). `[ ]`, H/L (`HLL`), and VOICEVOX's `'` notation are all generated mechanically from this number (`display.py`). Humans do not write `'`.
 
-## 判定の考え方
-- 見るのは F0（声の高さ）の下がり目の位置だけ。母音の音色（フォルマント）は見ない。
-- 上がり目は採点に使わない。1 拍目が重い音節だと上がり目がはっきりしないことがあるため。下がり目の位置が合っているかで合否を決める。
-- 判定は「下がり目が n 拍目の後ろにあるか（0 は下がり目がない）」の一致。部分点・段階評価はしない。
-- 話者の声の高さの違いは、発話全体の中央値からの相対（半音単位）にして吸収する。
-- 辞書にない語は「不明」と返す。LLM がアクセントを推測して答えない。
+## How judgment works
+- The only thing examined is the position of the fall in F0 (voice pitch). Vowel quality (formants) is not examined.
+- The rise is not used for scoring, because it can be unclear when the 1st mora is a heavy syllable. Pass/fail is decided by whether the fall is in the right place.
+- Judgment is a match of "is the fall after the n-th mora (0 = no fall)". No partial credit or graded scoring.
+- Differences in speakers' voice pitch are absorbed by measuring relative to the median of the whole utterance (in semitones).
+- Words not in the dictionary return "unknown". The LLM does not guess and answer an accent.
 
-## 使うスクリプト
-`scripts/` の 6 つ（入出力は repo の SPEC.md §4）。04 テストでは工場のコードが直接呼ぶ。
+## Scripts used
+The six in `scripts/` (I/O in the repo's SPEC.md §4). In stage 04 testing, factory code calls them directly.
 
-## 限界
-単語単位・東京式のみ。助詞「が」を付けた発話前提。複数アクセントを持つ語（Kanjium で `0,2` のように複数ある語）は最小対に使わない。録音環境が悪い（雑音・F0 が取れない）場合は判定できず `unvoiced` を返す。
+## Limitations
+Word-level, Tokyo-style only. Assumes utterances with the particle 「が」 attached. Words with multiple accents (words with several values in Kanjium, such as `0,2`) are not used in minimal pairs. When the recording environment is poor (noise, F0 cannot be extracted), it cannot judge and returns `unvoiced`.
 `````
 
 ---
 
-## 4. スクリプトの入出力と実装方針（`ja-pitch-accent`）
+## 4. Script I/O and implementation approach (`ja-pitch-accent`)
 
-共通ルールは §2.3。以下は `skills/ja-pitch-accent/scripts/` の各スクリプト。
+Common rules are in §2.3. Below are the individual scripts in `skills/ja-pitch-accent/scripts/`.
 
-### 4.0 データ形式と共通型
+### 4.0 Data format and common types
 
-- 語 `Item`: `{"id": "hashi-2", "surface": "橋", "reading": "ハシ", "accent": 2, "moras": ["ハ","シ"], "type": "尾高"}`
-- `reading` はカタカナ（Kanjium はひらがななので変換）。`accent` は整数 0〜拍数。
-- 拍分割（`senseicore/mora.py`）: 正規表現で `[ァ-ヴ][ァィゥェォャュョ]?|ッ|ン|ー` を拍に分ける。「ー」「ッ」「ン」は 1 拍。未知の並びはエラーにする。
+- Word `Item`: `{"id": "hashi-2", "surface": "橋", "reading": "ハシ", "accent": 2, "moras": ["ハ","シ"], "type": "尾高"}`
+- `reading` is in katakana (Kanjium uses hiragana, so convert). `accent` is an integer from 0 to the mora count.
+- Mora segmentation (`senseicore/mora.py`): split into morae with the regex `[ァ-ヴ][ァィゥェォャュョ]?|ッ|ン|ー`. 「ー」, 「ッ」, and 「ン」 are 1 mora each. Unknown sequences are an error.
 
-### 4.1 `lookup.py` と Kanjium
+### 4.1 `lookup.py` and Kanjium
 
-**Kanjium（確認できた事実）**
-- リポジトリ: https://github.com/mifunetoshiro/kanjium 。アクセントの生データは `data/source_files/raw/accents.txt`。ローカルで取得して確認済み（124,137 行、約 3.2 MB、README の「124,137 語」と一致）。
-- 形式: UTF-8、タブ区切り 3 列、`表記<TAB>読み(ひらがな)<TAB>アクセント`。例: `雨	あめ	1`、`飴	あめ	0`、`柿	かき	0`、`牡蠣	かき	1`。
-- アクセントは数字（アクセント核の位置、0 = 平板）。複数ある語はカンマ区切り（例: `１	ひと	0,2`、`台	うてな	0,1`）。約 17,200 行にカンマあり。
-- 例外が混ざる: 品詞付き（`２つ	ふたつ	(副)0,(名)3`）、読みが空の行（`かさかさ		(副)1,(形動)0`）。パーサーは `(?:\((.*?)\))?(\d+)` で数字を取り、読みが空の行は読み込まない。
-- 表記が全角数字・記号の行もある（`１０月` など）。
+**Kanjium (verified facts)**
+- Repository: https://github.com/mifunetoshiro/kanjium . The raw accent data is `data/source_files/raw/accents.txt`. Fetched and checked locally (124,137 lines, about 3.2 MB, matching the README's "124,137 words").
+- Format: UTF-8, tab-separated, 3 columns: `surface<TAB>reading (hiragana)<TAB>accent`. Examples: `雨	あめ	1`, `飴	あめ	0`, `柿	かき	0`, `牡蠣	かき	1`.
+- Accent is a number (position of the accent nucleus, 0 = heiban). Words with several are comma-separated (e.g. `１	ひと	0,2`, `台	うてな	0,1`). About 17,200 lines contain a comma.
+- Exceptions are mixed in: with part of speech (`２つ	ふたつ	(副)0,(名)3`), lines with an empty reading (`かさかさ		(副)1,(形動)0`). The parser extracts numbers with `(?:\((.*?)\))?(\d+)` and skips lines with an empty reading.
+- Some lines have full-width digits or symbols in the surface (`１０月`, etc.).
 
-**ライセンス（確認済み）**
-- README より: パッケージ内のものはクリエイティブ・コモンズ 表示-継承 4.0 国際（CC BY-SA 4.0）。商用・非商用ともに利用・改変は自由。LICENSE.txt は同梱されている。
-- 表示義務あり。README が求める文言（アプリの About 画面等に表示）: "The pitch accent notation, verb particle data, phonetics, homonyms and other additions or modifications to EDICT, KANJIDIC or KRADFILE were provided by Uros O. through his free database."
-- 大部分の元データは EDRDG（EDICT / KANJIDIC / KRADFILE）。EDRDG のライセンスに従って使用されていると README に書かれている。安全側で EDRDG の出典も `ATTRIBUTION.md` に書く（要確認: 必要な文言。https://www.edrdg.org/edrdg/licence.html）。
-- 継承（SA）: `data/` の Kanjium 由来ファイルは CC BY-SA 4.0 のまま、無改変で同梱し、`data/LICENSE-kanjium.txt` を置く。コードのライセンスと分けて README に書く。派生物（`pairs_seed.json` など）の扱いは要確認（安全側で CC BY-SA 4.0 とする）。
+**License (verified)**
+- From the README: the contents of the package are under Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0). Free to use and modify, commercially or non-commercially. LICENSE.txt is included.
+- Attribution is required. The wording the README asks for (shown on the app's About screen, etc.): "The pitch accent notation, verb particle data, phonetics, homonyms and other additions or modifications to EDICT, KANJIDIC or KRADFILE were provided by Uros O. through his free database."
+- Most of the underlying data comes from EDRDG (EDICT / KANJIDIC / KRADFILE). The README says it is used in accordance with the EDRDG license. To be safe, also write the EDRDG attribution in `ATTRIBUTION.md` (to verify: the required wording. https://www.edrdg.org/edrdg/licence.html).
+- ShareAlike (SA): bundle the Kanjium-derived files in `data/` unmodified, still under CC BY-SA 4.0, and add `data/LICENSE-kanjium.txt`. Describe this in the README separately from the code license. How to treat derivative works (`pairs_seed.json`, etc.) is to be verified (to be safe, treat them as CC BY-SA 4.0).
 
-**入出力**
+**Input/output**
 
 ```jsonc
-// 語を引く
+// look up a word
 {"mode": "entry", "surface": "橋"}
 // → {"ok": true, "entries": [
 //      {"surface":"橋","reading":"キョウ","accent":[1], ...},
 //      {"surface":"橋","reading":"ハシ","accent":[2],"moras":["ハ","シ"],"type":"尾高"}]}
 
-// 最小対（手で選んだ種）
+// minimal pairs (hand-picked seed)
 {"mode": "minimal_pairs", "seed": true}
 // → {"ok": true, "groups": [
 //      {"reading":"ハシ","items":[{"surface":"箸","accent":1},{"surface":"橋","accent":2},{"surface":"端","accent":0}]}, ...]}
 
-// 最小対（自動抽出。候補。必ず人が確認する）
+// minimal pairs (auto-extracted; candidates; a human must always check them)
 {"mode": "minimal_pairs", "auto": true, "max": 30}
 ```
 
-**最小対の自動抽出（実装方針）**
-1. `accents.txt` を読み、表記が漢字 1〜2 文字、読みがひらがな 2〜4 文字の行だけにする。品詞付きの数字は外す。
-2. アクセントが複数ある行（`0,2` など）は除外する。
-3. 読みでグループ化し、グループ内にアクセント番号が 2 種類以上あるものを最小対の候補にする。
-4. 頻度で絞る（任意）: 同リポジトリの `data/source_files/raw/wikipedia_freq.txt`（行形式 `語<TAB>回数`、先頭が `#source:` のコメント行）。表記が頻度表の上位にあるものだけ残す。
-5. 注意: 確認のため緩い条件（頻度なし）で数えたら、候補の読みが約 4,900 個あった。そのまま出すと珍しい語が混ざるので、今日の出題は `pairs_seed.json`（下）を使い、自動抽出は「他の語にも広げられる」ことを見せる用。
+**Auto-extraction of minimal pairs (implementation approach)**
+1. Read `accents.txt` and keep only lines whose surface is 1–2 kanji and whose reading is 2–4 hiragana. Drop numbers with part-of-speech tags.
+2. Exclude lines with multiple accents (`0,2`, etc.).
+3. Group by reading; groups containing two or more distinct accent numbers become minimal-pair candidates.
+4. Narrow by frequency (optional): `data/source_files/raw/wikipedia_freq.txt` in the same repository (line format `word<TAB>count`, with a `#source:` comment line at the top). Keep only surfaces near the top of the frequency list.
+5. Note: counting with loose conditions (no frequency filter) as a check gave about 4,900 candidate readings. Output as-is, rare words get mixed in, so today's questions use `pairs_seed.json` (below), and auto-extraction is there to show that "it can be extended to other words".
 
-**今日使う種（Kanjium で値を確認済み）**
+**Today's seed (values verified in Kanjium)**
 
-| 読み | 語（アクセント） |
+| Reading | Words (accent) |
 |---|---|
-| あめ | 雨(1)、飴(0) |
-| はし | 箸(1)、橋(2)、端(0) |
-| かき | 柿(0)、牡蠣(1) |
-| はな | 鼻(0)、花(2)、端(1) |
-| かみ | 神(1)、紙(2)（髪も 2 で紙と同じなので外す） |
-| あき | 秋(1)、空き(0) |
-| いま | 今(1)、居間(2) |
-| さけ | 酒(0)、鮭(1) |
+| あめ | 雨(1), 飴(0) |
+| はし | 箸(1), 橋(2), 端(0) |
+| かき | 柿(0), 牡蠣(1) |
+| はな | 鼻(0), 花(2), 端(1) |
+| かみ | 神(1), 紙(2) (髪 is also 2, same as 紙, so it is excluded) |
+| あき | 秋(1), 空き(0) |
+| いま | 今(1), 居間(2) |
+| さけ | 酒(0), 鮭(1) |
 
-`pairs_seed.json` は上の表を `{"reading":"ハシ","items":[{"surface":"箸","accent":1}, …]}` の配列にしたもの。起動時に `accents.txt` と突き合わせ、ずれがあればエラーにする（これが `test_contract.py` の 1 つ目）。
-注意: 辞書の値は東京式の一般的なアクセントだが、話者や辞書によって揺れる語がある（秋・空きなどは要確認。日本語教師の雄大さんの感覚で外してよい）。
+`pairs_seed.json` is the table above as an array of `{"reading":"ハシ","items":[{"surface":"箸","accent":1}, …]}`. At startup it is checked against `accents.txt`, and any mismatch is an error (this is the first test in `test_contract.py`).
+Note: the dictionary values are the common Tokyo-style accents, but some words vary by speaker or dictionary (秋, 空き, etc. need checking; Yudai, as a Japanese-language teacher, may drop them by ear).
 
 ### 4.2 `display.py`
 
@@ -266,52 +266,52 @@ metadata:
 {"reading": "ハシ", "accent": 2, "carrier": "ガ"}
 // out
 {"ok": true,
- "bracket": "ハ[シ]ガ",          // 学習者に見せる
- "hl": "LHL",                    // 拍ごとの高低（H/L）
+ "bracket": "ハ[シ]ガ",          // shown to the learner
+ "hl": "LHL",                    // high/low per mora (H/L)
  "hl_by_mora": [{"kana":"ハ","h":false},{"kana":"シ","h":true},{"kana":"ガ","h":false}],
- "aquestalk": "ハシ'ガ",         // VOICEVOX 用。人は書かない
+ "aquestalk": "ハシ'ガ",         // for VOICEVOX. Humans do not write this
  "type": "尾高"}
 ```
 
-規則（word の拍数 n、助詞 1 拍を付けた全体 N = n + 1、核 a）:
-- H/L: 1 拍目は a == 1 のとき H、それ以外は L。2 拍目以降は、a == 0 なら全部 H、a ≥ 1 なら a 拍目まで H、それより後は L。
-  - 例: 雨(1)+ガ = `HLL`、飴(0)+ガ = `LHH`、橋(2)+ガ = `LHL`、箸(1)+ガ = `HLL`。
-- `bracket`: 核が 1 でなければ 1 拍目の後ろに `[`。核 a ≥ 1 なら a 拍目の後ろに `]`。
-- `aquestalk`: a ≥ 1 なら a 拍目の後ろに `'`。a == 0 なら全体の最後の拍（助詞）の後ろに `'`（VOICEVOX は 1 つのアクセント句に `'` がちょうど 1 つ必要で、位置は 1 拍目の後ろ以降。下記 4.4）。
-  - 例: 雨 = `ア'メガ`、飴 = `アメガ'`、橋 = `ハシ'ガ`。
-- 1 拍語（例: 「ひ」）は a=1 で `ヒ]ガ`、a=0 で `ヒ[ガ`。
-- 英語話者向けのアポストロフィ表記（`a'me`）は表示の選択肢として足してもよい（余力）。
+Rules (word mora count n, total with the 1-mora particle N = n + 1, nucleus a):
+- H/L: the 1st mora is H when a == 1, otherwise L. From the 2nd mora on: if a == 0, all H; if a ≥ 1, H up to the a-th mora and L after it.
+  - Examples: 雨(1)+ガ = `HLL`, 飴(0)+ガ = `LHH`, 橋(2)+ガ = `LHL`, 箸(1)+ガ = `HLL`.
+- `bracket`: if the nucleus is not 1, put `[` after the 1st mora. If the nucleus a ≥ 1, put `]` after the a-th mora.
+- `aquestalk`: if a ≥ 1, put `'` after the a-th mora. If a == 0, put `'` after the last mora of the whole (the particle) (VOICEVOX needs exactly one `'` per accent phrase, positioned after the 1st mora or later; see 4.4 below).
+  - Examples: 雨 = `ア'メガ`, 飴 = `アメガ'`, 橋 = `ハシ'ガ`.
+- 1-mora words (e.g. 「ひ」): a=1 gives `ヒ]ガ`, a=0 gives `ヒ[ガ`.
+- An apostrophe notation for English speakers (`a'me`) may be added as a display option (if time allows).
 
 ### 4.3 `perturb.py`
 
 ```jsonc
 // in
 {"reading": "ハシ", "accent": 2, "max": 2}
-// out: 正解以外の「間違いの候補」。最小対の相手を優先する
+// out: "wrong candidates" other than the correct one. Minimal-pair partners take priority
 {"ok": true, "variants": [{"accent": 1, "reason": "minimal_pair:箸"}, {"accent": 0, "reason": "minimal_pair:端"}]}
 ```
 
-- 候補は `0..拍数` のうち正解以外。最小対の相手（同じ読みで別のアクセント）を先に、足りなければ核を 1 拍ずらしたものを入れる。
-- 出力は VOICEVOX に渡す `accent` の値の一覧だけ。音声は作らない（`render.py` が作る）。
+- Candidates are values in `0..mora count` other than the correct one. Minimal-pair partners (same reading, different accent) come first; if there are not enough, add the nucleus shifted by one mora.
+- The output is only the list of `accent` values to pass to VOICEVOX. It does not produce audio (`render.py` does).
 
-### 4.4 `render.py` と VOICEVOX ENGINE
+### 4.4 `render.py` and VOICEVOX ENGINE
 
-**VOICEVOX ENGINE（確認できた事実、README と engine のソースより）**
-- 起動（Docker）: `docker pull voicevox/voicevox_engine:cpu-latest`、`docker run --rm -p '127.0.0.1:50021:50021' voicevox/voicevox_engine:cpu-latest`。API ドキュメントは起動後 http://127.0.0.1:50021/docs 。README には、エディタを起動した状態でも同じ URL でエンジンが使える旨がある（Docker の代わりに VOICEVOX アプリを起動するだけでもよい）。要確認: Apple Silicon の Mac で `cpu-latest` が動くか（エミュレーションの可能性）。動かなければ VOICEVOX アプリを使う。
-- 調査に使った Linux 環境には Docker がなく、エンジンの実機検証は未実施。以下は README とエンジンのソース（`tts_pipeline/model.py`, `kana_converter.py`）で確認した仕様。
-- AquesTalk 風記法のルール: カナは全部カタカナ。アクセント句は `/` または `、` で区切る（`、` のときだけ無音が入る）。カナの手前の `_` で無声化。アクセント位置は `'`、全てのアクセント句に 1 つ必要。句末の全角 `？` で疑問。
-- ソースの検証: `'` が句頭にあるとエラー（「句頭にアクセントは置けません」）、1 句に 2 つあるとエラー、無いとエラー。`AccentPhrase.accent` は整数で `ge=1`（1 以上）かつ拍数以下。つまり平板は「アクセント = 句の最後の拍」で表す。
-- 注意: `accent` が最後の拍のとき、単語を単独で読ませると平板と尾高が同じ音になる。だから助詞「ガ」を同じアクセント句に入れて読ませる（`アメガ'` と `ア'メガ`）。
-- 手順（README のサンプルと同じ流れ）:
-  1. `POST /audio_query?speaker={id}` （text は何でもよい。例: 読みのカナ） → クエリ JSON（`accent_phrases` を含む）
-  2. `POST /accent_phrases?speaker={id}&is_kana=true`（text = 例 `ハシ'ガ`）→ アクセント句の配列
-  3. 1 の `accent_phrases` を 2 の結果で置き換え
-  4. `POST /synthesis?speaker={id}`（body = クエリ JSON）→ wav（バイナリ）
-- `speaker` はスタイル ID。`GET /speakers` で確認できる。要確認: 使うキャラクターの ID（README の例は `speaker=1`）。
-- 各拍の `consonant` / `vowel` が `/accent_phrases` の応答に入る。`senseicore/mora.py` の「拍 → 音素」表をこの応答と突き合わせるテストを作る（4.6 の整合テスト）。
-- ライセンス: 音声は選んだキャラクターの利用規約に従う。ずんだもん・四国めたんなど「VOICEVOX:キャラクター名」のクレジット表記が必須で、アプリの紹介画面など探せば分かる場所に書く（https://zunko.jp/con_ongen_kiyaku.html で確認）。ENGINE 本体のライセンス（GitHub 表示は "Other"）は HTTP 経由で使うだけなので今日は問題にしないが、再配布するなら要確認。
+**VOICEVOX ENGINE (verified facts, from the README and the engine source)**
+- Launch (Docker): `docker pull voicevox/voicevox_engine:cpu-latest`, `docker run --rm -p '127.0.0.1:50021:50021' voicevox/voicevox_engine:cpu-latest`. API docs at http://127.0.0.1:50021/docs once running. The README says the engine is also available at the same URL while the editor is running (just launching the VOICEVOX app instead of Docker is fine). To verify: whether `cpu-latest` runs on an Apple Silicon Mac (possibly under emulation). If not, use the VOICEVOX app.
+- The Linux environment used for research had no Docker, so the engine has not been tested on real hardware. The following is the spec as confirmed from the README and the engine source (`tts_pipeline/model.py`, `kana_converter.py`).
+- AquesTalk-style notation rules: all kana in katakana. Accent phrases are separated by `/` or `、` (only `、` inserts silence). `_` before a kana devoices it. Accent position is `'`, and every accent phrase needs one. A full-width `？` at the end of a phrase makes a question.
+- Source validation: `'` at the start of a phrase is an error ("an accent cannot be placed at the start of a phrase"), two in one phrase is an error, none is an error. `AccentPhrase.accent` is an integer with `ge=1` (1 or more) and at most the mora count. So heiban is expressed as "accent = the phrase's last mora".
+- Note: when `accent` is the last mora, reading the word alone makes heiban and odaka sound the same. So include the particle 「ガ」 in the same accent phrase when reading it (`アメガ'` vs `ア'メガ`).
+- Procedure (same flow as the README sample):
+  1. `POST /audio_query?speaker={id}` (text can be anything, e.g. the reading in kana) → query JSON (includes `accent_phrases`)
+  2. `POST /accent_phrases?speaker={id}&is_kana=true` (text = e.g. `ハシ'ガ`) → array of accent phrases
+  3. Replace the `accent_phrases` from 1 with the result of 2
+  4. `POST /synthesis?speaker={id}` (body = query JSON) → wav (binary)
+- `speaker` is the style ID. Check it with `GET /speakers`. To verify: the ID of the character we use (the README example is `speaker=1`).
+- Each mora's `consonant` / `vowel` is in the `/accent_phrases` response. Write a test that checks the "mora → phoneme" table in `senseicore/mora.py` against this response (the consistency test in 4.6).
+- License: audio follows the terms of use of the chosen character. Characters such as Zundamon and Shikoku Metan require the credit 「VOICEVOX:キャラクター名」, written somewhere findable such as the app's introduction screen (checked at https://zunko.jp/con_ongen_kiyaku.html). The ENGINE's own license (shown as "Other" on GitHub) is not an issue today since we only use it over HTTP, but verify it if we redistribute.
 
-**入出力**
+**Input/output**
 
 ```jsonc
 // in
@@ -322,75 +322,75 @@ metadata:
  "phonemes": ["pau","h","a","sh","i","g","a","pau"], "sample_rate": 24000}
 ```
 
-- `engine` に繋がらないとき: `{"ok": false, "error": {"code": "engine_unreachable"}}`。
-- 全語の音声は 03 で一度だけ作って `app/public/generated/audio/` に置く。アプリの実行時には VOICEVOX は要らない（デモ当日にエンジンが動かなくても再生できる）。
-- 出力サンプルレートは VOICEVOX の既定値（24kHz と思われる。要確認）。`audio.py` が 16kHz に変換する。
+- When `engine` is unreachable: `{"ok": false, "error": {"code": "engine_unreachable"}}`.
+- Audio for all words is produced once in 03 and placed in `app/public/generated/audio/`. VOICEVOX is not needed at app runtime (it can still play back even if the engine fails on demo day).
+- The output sample rate is VOICEVOX's default (presumably 24kHz; to verify). `audio.py` converts to 16kHz.
 
-### 4.5 `judge.py`（pydomino + parselmouth）
+### 4.5 `judge.py` (pydomino + parselmouth)
 
-**pydomino（確認できた事実）**
-- リポジトリ: https://github.com/DwangoMediaVillage/pydomino （ドワンゴ、MIT ライセンス）。日本語音声の音素アラインメント。GPU 不要。本家の導入は CMake・サブモジュールが必要で重い（`git clone --recursive` → `pip install ./`）。
-- 代替（推奨）: `pip install pydomino-prebuilt`（PyPI、派生パッケージ。リポジトリ https://github.com/tsukumijima/pydomino-prebuilt ）。Windows / macOS（x64・arm64）/ Linux の wheel あり、Python 3.11〜3.14 対応（パッケージ説明より）、ONNX モデル同梱、`import pydomino` で本家と同じように使える。
-- 調査用の Linux 環境（Python 3.13）で `pip install pydomino-prebuilt` が通り、ダミー音声で `Aligner().align()` が動くことを確認した。macOS arm64 は未検証（要確認）。実際の発話での精度も未検証（要確認）。
+**pydomino (verified facts)**
+- Repository: https://github.com/DwangoMediaVillage/pydomino (Dwango, MIT license). Phoneme alignment for Japanese speech. No GPU needed. Installing the original requires CMake and submodules and is heavy (`git clone --recursive` → `pip install ./`).
+- Alternative (recommended): `pip install pydomino-prebuilt` (PyPI, a derived package; repository https://github.com/tsukumijima/pydomino-prebuilt ). Wheels for Windows / macOS (x64, arm64) / Linux, supports Python 3.11–3.14 (per the package description), bundles the ONNX model, and `import pydomino` works the same as the original.
+- In the research Linux environment (Python 3.13), `pip install pydomino-prebuilt` succeeded and `Aligner().align()` ran on dummy audio. macOS arm64 is untested (to verify). Accuracy on real speech is also untested (to verify).
 - API:
   ```python
   import pydomino
-  aligner = pydomino.Aligner()                      # prebuilt はモデル同梱で引数不要（本家は onnx のパスが必要）
-  # y: float32, 16kHz, モノラル, 値は -1〜1
-  result = aligner.align(y, "pau h a sh i g a pau", 3)   # → [(開始秒, 終了秒, 音素), ...]
+  aligner = pydomino.Aligner()                      # prebuilt bundles the model, so no argument (the original needs the onnx path)
+  # y: float32, 16kHz, mono, values in -1..1
+  result = aligner.align(y, "pau h a sh i g a pau", 3)   # → [(start sec, end sec, phoneme), ...]
   ```
-  音素列は半角スペース区切りで、先頭と末尾は `pau` 必須。第 3 引数は各音素に最低限割り当てるフレーム数（1 フレーム 10 ms、3 で 30 ms 以上）。使える音素: `pau ry r my m ny n j z by b dy d gy g ky k ch ts sh s hy h v f py p t y w N a i u e o I U cl`（`I` `U` は無声化した母音、`cl` は促音）。
-- 注意: ブログ等では、定義されていない音素の遷移で `RuntimeError: Transition from X to Y is not defined` が出る例が報告されている。必ず try/except し、失敗したらフォールバック（下）に切り替える。
+  The phoneme sequence is space-separated, and `pau` is required at the start and end. The third argument is the minimum number of frames assigned to each phoneme (1 frame = 10 ms; 3 means 30 ms or more). Available phonemes: `pau ry r my m ny n j z by b dy d gy g ky k ch ts sh s hy h v f py p t y w N a i u e o I U cl` (`I` `U` are devoiced vowels, `cl` is a geminate stop).
+- Note: blogs and others report `RuntimeError: Transition from X to Y is not defined` for undefined phoneme transitions. Always wrap in try/except and switch to the fallback (below) on failure.
 
-**parselmouth（確認できた事実）**
-- `pip install praat-parselmouth`（調査用の Linux 環境で 0.4.7 が入ることを確認）。Praat を Python から使える。
-- 音声の読み込み・変換: `sound = parselmouth.Sound(path).convert_to_mono().resample(16000)`、波形は `sound.values[0].astype(np.float32)`（この手順で pydomino の入力にできることを確認）。librosa は不要。
-- F0: `pitch = sound.to_pitch(time_step=0.01, pitch_floor=75, pitch_ceiling=600)`、`pitch.selected_array['frequency']`（有声でないフレームは 0）。テスト用の合成音（200Hz → 120Hz）で期待どおりの値が取れることを確認した。
+**parselmouth (verified facts)**
+- `pip install praat-parselmouth` (0.4.7 confirmed to install in the research Linux environment). Lets you use Praat from Python.
+- Loading and converting audio: `sound = parselmouth.Sound(path).convert_to_mono().resample(16000)`, waveform `sound.values[0].astype(np.float32)` (confirmed that this procedure produces valid pydomino input). librosa is not needed.
+- F0: `pitch = sound.to_pitch(time_step=0.01, pitch_floor=75, pitch_ceiling=600)`, `pitch.selected_array['frequency']` (0 for unvoiced frames). Confirmed that a synthetic test tone (200Hz → 120Hz) yields the expected values.
 
-**入出力**
+**Input/output**
 
 ```jsonc
 // in
-{"audio": "path/to/learner.wav",          // 16kHz でなくてよい。audio.py が変換
+{"audio": "path/to/learner.wav",          // need not be 16kHz. audio.py converts it
  "reading": "ハシ", "expected_accent": 2, "carrier": "ガ",
- "params": null}                           // null なら data/judge_params.json
+ "params": null}                           // null means data/judge_params.json
 // out
 {"ok": true, "pass": true,
  "expected_accent": 2, "estimated_accent": 2,
  "expected_hl": "LHL", "estimated_hl": "LHL",
- "drops_st": [-4.1, 6.3],                   // 拍 k と k+1 の間の下がり幅（半音）k=1..n。2 拍語なら 2 個（2 個目は 2 拍目→助詞）
+ "drops_st": [-4.1, 6.3],                   // fall (semitones) between mora k and k+1, k=1..n. 2 values for a 2-mora word (the 2nd is mora 2 → particle)
  "moras": [{"kana":"ハ","start":0.21,"end":0.33,"f0_hz":148.0,"st":-2.1}, ...],
- "alignment": "pydomino",                   // 失敗時は "uniform"
+ "alignment": "pydomino",                   // "uniform" on failure
  "message_ja": "下がり目は 2 拍目の後ろ（お手本どおり）"}
-// 判定できないとき
+// when it cannot judge
 {"ok": true, "pass": false, "estimated_accent": null, "reason": "unvoiced", "message_ja": "声の高さが取れませんでした。もう少し大きな声で…"}
 ```
 
-**アルゴリズム（`senseicore` の f0 / align を使う）**
-1. 音声を 16kHz モノラルに（`audio.py`）。
-2. 拍 → 音素列（`mora.py`、語 + 助詞）→ `pau` で挟んで pydomino に渡し、音素ごとの区間を得る。拍の区間は「その拍の子音 + 母音」の合計。「ー」は直前の母音をもう 1 つ入れる。「ン」は `N`、「ッ」は `cl`。
-3. F0 を取り、拍ごとに母音区間の中央付近（区間の中 60%）の有声フレームの中央値を求める。有声フレームがなければその拍は欠損とする。
-4. 発話全体の F0 中央値を基準に半音（`12 * log2(f0 / 基準)`）にする。
-5. 下がり幅 `drop(k) = st[k] - st[k+1]`（k = 1..n、n は語の拍数）。欠損は隣の拍で補う。
-6. 推定アクセント = `drop(k)` が最大の k。ただし最大値が閾値（`drop_threshold_st`）未満なら 0（平板）。
-7. `pass = (estimated == expected)`。上がり目は見ない。
-8. pydomino が例外を出したら、F0 の有声区間の開始〜終了を拍の数（助詞を含む）で等分して拍区間とする（`alignment: "uniform"`）。粗いが動く。`--no-align` オプションでも切り替えられる。
+**Algorithm (uses `senseicore`'s f0 / align)**
+1. Convert the audio to 16kHz mono (`audio.py`).
+2. Morae → phoneme sequence (`mora.py`, word + particle) → wrap in `pau` and pass to pydomino to get per-phoneme intervals. A mora's interval is the sum of its consonant + vowel. 「ー」 inserts the previous vowel once more. 「ン」 is `N`, 「ッ」 is `cl`.
+3. Extract F0 and, for each mora, take the median of voiced frames near the center of the vowel interval (the middle 60% of the interval). If there are no voiced frames, that mora is missing.
+4. Convert to semitones relative to the median F0 of the whole utterance (`12 * log2(f0 / reference)`).
+5. Fall `drop(k) = st[k] - st[k+1]` (k = 1..n, where n is the word's mora count). Missing morae are filled from the neighboring mora.
+6. Estimated accent = the k with the largest `drop(k)`. But if the maximum is below the threshold (`drop_threshold_st`), it is 0 (heiban).
+7. `pass = (estimated == expected)`. The rise is not examined.
+8. If pydomino raises an exception, divide the span from the start to the end of the F0 voiced region evenly by the number of morae (including the particle) to get mora intervals (`alignment: "uniform"`). Coarse, but it works. Can also be switched with the `--no-align` option.
 
-**`data/judge_params.json`（修正エージェントが直してよい唯一のファイル）**
+**`data/judge_params.json` (the only file the fix agent may modify)**
 ```json
 {"drop_threshold_st": 2.0, "pitch_floor_hz": 75, "pitch_ceiling_hz": 600,
  "core_window_ratio": 0.6, "min_voiced_moras_ratio": 0.7}
 ```
-初期値は仮。実測で調整する（要確認）。デモでは「04 が 1 回落ちて直る」流れを必須とする。生成物（`items.json` かお手本音声）に、Kanjium と一致しないアクセント番号またはお手本をわざと 1 件混ぜ、決定的なテストがそれを検出し、修正して再テストが通るところまで見せる。LLM に「問題ない」と判断させるだけでは不可。
+Initial values are provisional. Tune them with real measurements (to verify). The demo must show the "04 fails once and gets fixed" flow. Deliberately mix one accent number or model audio that does not match Kanjium into the generated output (`items.json` or model audio), and show the deterministic test detecting it, the fix, and the re-test passing. Merely having an LLM decide "there is no problem" is not acceptable.
 
-**マイク録音の変換**: ブラウザの MediaRecorder は webm（opus）で返ることが多い。サーバー側で `ffmpeg -i in.webm -ar 16000 -ac 1 out.wav` で変換する（調査用の Linux 環境には ffmpeg があった。Mac では `brew install ffmpeg`。要確認）。ffmpeg が使えないなら、フロントで WAV にエンコードして送る。
+**Converting microphone recordings**: the browser's MediaRecorder often returns webm (opus). Convert on the server with `ffmpeg -i in.webm -ar 16000 -ac 1 out.wav` (the research Linux environment had ffmpeg; on Mac, `brew install ffmpeg`; to verify). If ffmpeg is unavailable, encode to WAV in the front end before sending.
 
 ### 4.6 `diagnose.py`
 
 ```jsonc
-// in: 診断用の語の試行結果（app か fixtures から）
+// in: attempt results for the diagnostic words (from the app or fixtures)
 {"attempts": [{"item_id":"hashi-2","expected":2,"estimated":1,"pass":false}, …]}
-// out: レーダーチャートの軸ごとの点数（0〜1）
+// out: score per radar-chart axis (0–1)
 {"ok": true, "skill": "ja-pitch-accent",
  "axes": [{"id":"pitch.heiban","label":"平板","score":0.9,"n":10},
           {"id":"pitch.atamadaka","label":"頭高","score":0.8,"n":10},
@@ -399,22 +399,22 @@ metadata:
  "weakest": {"id":"pitch.odaka", "confusions":[{"expected":2,"estimated":0,"count":4}]}}
 ```
 
-- 軸は「型」ごと（平板・頭高・中高・尾高）の正答率。拍数の少ない語の型は偏るので `n` も返す。
-- 診断用の語は `data/diagnostic_set.json`（約 12 語、型が偏らないように。例: 平板・頭高・中高・尾高が 3 語ずつ）。
-- 診断はアプリが行う。今日の適用例では、Shin さんが診断画面で読み上げた録音（または、画面を使わずに置く wav を `factory/fixtures/shin/` に置く）をアプリが `judge.py` にかけてレーダーを作る。その結果を工場の 01 が仕様の入力として受け取る。会話の録音から自動で語を拾う（音声認識）のは今日はやらない（余力以下）。この点は企画メモの「会話から診断」より狭い。
+- Each axis is the accuracy rate per pattern (heiban, atamadaka, nakadaka, odaka). Patterns of words with few morae are skewed, so `n` is returned too.
+- The diagnostic words are in `data/diagnostic_set.json` (about 12 words, balanced across patterns, e.g. 3 each of heiban, atamadaka, nakadaka, odaka).
+- The app performs the diagnosis. In today's example application, the app runs `judge.py` on the recordings Shin reads aloud on the diagnosis screen (or wav files placed in `factory/fixtures/shin/` without using the screen) and builds the radar. The factory's 01 receives that result as the input to the spec. Automatically picking words out of conversation recordings (speech recognition) is not done today (below even the if-time-allows tier). On this point we are narrower than the planning memo's "diagnosis from conversation".
 
-### 4.7 テスト（`tests/test_contract.py`）
+### 4.7 Tests (`tests/test_contract.py`)
 
-- 全スクリプトが規約どおり `{"ok": ...}` を返す。
-- `pairs_seed.json` の値が `accents.txt` と一致する。
-- `display` の出力が §3 の例と一致する（雨・飴・橋・箸・端）。
-- `mora.py` の拍 → 音素が、VOICEVOX の `/accent_phrases` 応答の `consonant`/`vowel` と一致する（エンジンが動いているときだけ。動いていなければスキップ）。
+- Every script returns `{"ok": ...}` per the conventions.
+- The values in `pairs_seed.json` match `accents.txt`.
+- The output of `display` matches the examples in §3 (雨, 飴, 橋, 箸, 端).
+- `mora.py`'s mora → phoneme mapping matches the `consonant`/`vowel` in VOICEVOX's `/accent_phrases` response (only when the engine is running; skipped otherwise).
 
 ---
 
-## 5. 工場の工程（SDLC 01〜08）
+## 5. Factory stages (SDLC 01–08)
 
-実行: `python -m factory.run --learner shin [--no-llm] [--from 03]`。各工程は `factory/stages/sNN_*.py` の関数で、`runs/<run_id>/run.json` に状態を書く（§7.3 の画面が読む）。
+Run: `python -m factory.run --learner shin [--no-llm] [--from 03]`. Each stage is a function in `factory/stages/sNN_*.py` and writes its state to `runs/<run_id>/run.json` (read by the screen in §7.3).
 
 ```jsonc
 // run.json
@@ -424,41 +424,41 @@ metadata:
   {"id":"05","name":"レビュー","status":"display_only"}],
  "iterations":[{"n":1,"stage":"04","result":"fail","fix":"drop_threshold_st 5.0→2.0"},{"n":2,"stage":"04","result":"pass"}]}
 ```
-`status` は `pending / running / done / failed / skipped / display_only`。
+`status` is one of `pending / running / done / failed / skipped / display_only`.
 
-| 工程 | 今日 | 実装 |
+| Stage | Today | Implementation |
 |---|---|---|
-| 01 仕様・要件 | **今日やる** | ① 「学習者に何が必要か」の仕様を受け取る。今日の適用例では、生産されたアプリ（初回は土台テンプレートの診断画面でもよい）が出した診断結果（レーダー JSON、スキルごとの `diagnose` 出力）を入力にする。② 最弱の軸を選び、LLM が `spec.json` を書く（対象の型、練習に使う最小対の方針、合格条件）。合格条件の既定値は下の「04 テスト・QA の詳細」の表。LLM なし（`--no-llm`）なら固定のテンプレート。 |
-| 02 設計 | **今日やる** | LLM（計画）が `SKILL.md` の description 一覧を読み、使うスキルを選ぶ。出題語は `lookup.py minimal_pairs` の候補から、`spec.json` の最弱の型を含む組を選んで `plan.json` にする（`items`, `carrier`, `speaker`, `thresholds`）。ガード: LLM が返した語・読み・アクセントは `lookup.py entry` と照合し、一致しないものは捨てる。 |
-| 03 コード生成 | **今日やる** | 決定的なスクリプト。`plan.json` の各語について `display.py` → `render.py`（正例の音声）を実行し、`app/public/generated/items.json` と `audio/*.wav` を出力。設定（学習者名、クレジット文言）も出力。LLM は使わない（任意: 各組の「聞き分けのコツ」の短い文を LLM に書かせる。出力にアクセント番号が出たら辞書と照合して違えば捨てる）。 |
-| 04 テスト・QA | **今日やる（ここが売り）** | 下記。 |
-| 修正 → 再テスト | **今日やる（デモ必須）** | 04 が失敗したら、修正エージェント（Claude）に `test_report.json` を渡す。閾値の調整で触ってよいのは `skills/ja-pitch-accent/data/judge_params.json` だけ（それ以外のソースの差分は工場が元に戻す）。デモでは、生成物にわざと間違ったアクセントを 1 件混ぜ、04 がそれを検出 → 該当項目の番号やお手本音声を直して再テストが通る、まで見せる。この仕込みの修正対象は生成データであり、`judge_params.json` に限らない。最大 3 回。毎回 `iterations` に記録。 |
-| 05 レビュー・セキュリティ | **表示のみ**（余力で最小の実チェック） | 画面に工程として出す。余力があれば決定的なチェックを 3 つ: `ATTRIBUTION.md` の文言が `app/` のクレジット画面に出ている／VOICEVOX のクレジット文字列がある／録音を外部に送る通信がない（コードに外部 URL の fetch が無い）。 |
-| 06 デプロイ | **今日やる** | `npm run build`（`app/`）→ FastAPI が `app/dist` を配信（`uvicorn server.main:app --port 8000`）。URL を `run.json` に書く。外部公開が必要なら Cloudflare Tunnel 等を使う（要確認。公開しなくても、同じネットワークの端末や PC 画面でデモは可能）。静的ファイルだけの置き場（GitHub Pages 等）では採点 API が動かないので不可。 |
-| 07 運用・監視 | **表示のみ**（余力で記録） | app が試行結果を `server/data/attempts/<learner>.jsonl` に保存（学習者の手元に置く、外に送らない）。画面は工程として表示。 |
-| 08 保守・移行 / 09 診断 | **表示のみ**（余力: 再診断） | 画面に出す。余力があれば、アプリが `attempts.jsonl` から `diagnose.py` を再実行してレーダーを更新し、その結果を工場の 01 に戻す。スキルを更新したら全アプリに 04 を回し直す、は説明のみ。 |
+| 01 Spec / requirements | **Doing today** | ① Receive a spec of "what the learner needs". In today's example application, the input is the diagnosis result (radar JSON, each skill's `diagnose` output) produced by the produced app (the first time, the base template's diagnosis screen is fine). ② Pick the weakest axis, and the LLM writes `spec.json` (target pattern, policy for the minimal pairs used in practice, pass criteria). Default pass criteria are in the table under "Stage 04 testing / QA details" below. Without an LLM (`--no-llm`), a fixed template. |
+| 02 Design | **Doing today** | The LLM (planning) reads the list of `SKILL.md` descriptions and chooses which skills to use. Question words are chosen from the `lookup.py minimal_pairs` candidates, picking groups that include the weakest pattern in `spec.json`, and written to `plan.json` (`items`, `carrier`, `speaker`, `thresholds`). Guard: words, readings, and accents returned by the LLM are checked against `lookup.py entry`, and mismatches are discarded. |
+| 03 Code generation | **Doing today** | A deterministic script. For each word in `plan.json`, run `display.py` → `render.py` (positive-example audio) and output `app/public/generated/items.json` and `audio/*.wav`. Also outputs the settings (learner name, credit wording). No LLM (optional: have the LLM write a short "listening tip" for each group; if an accent number appears in the output, check it against the dictionary and discard it if it differs). |
+| 04 Testing / QA | **Doing today (this is the selling point)** | See below. |
+| Fix → re-test | **Doing today (required for the demo)** | If 04 fails, pass `test_report.json` to the fix agent (Claude). For threshold tuning, the only file it may touch is `skills/ja-pitch-accent/data/judge_params.json` (the factory reverts any other source diff). In the demo, deliberately mix one wrong accent into the generated output, and show 04 detecting it → fixing the item's number or model audio → the re-test passing. The target of this planted fix is generated data, not limited to `judge_params.json`. At most 3 times. Record each in `iterations`. |
+| 05 Review / security | **Display only** (minimal real checks if time allows) | Shown as a stage on the screen. If time allows, 3 deterministic checks: the `ATTRIBUTION.md` wording appears on `app/`'s credits screen / the VOICEVOX credit string is present / there is no network call sending recordings externally (no fetch to external URLs in the code). |
+| 06 Deploy | **Doing today** | `npm run build` (`app/`) → FastAPI serves `app/dist` (`uvicorn server.main:app --port 8000`). Write the URL to `run.json`. If public exposure is needed, use Cloudflare Tunnel or similar (to verify; even without publishing, the demo works on a device on the same network or on the PC screen). A static-only host (GitHub Pages, etc.) cannot run the scoring API, so it is not an option. |
+| 07 Operations / monitoring | **Display only** (recording if time allows) | The app saves attempt results to `server/data/attempts/<learner>.jsonl` (kept on the learner's side, not sent out). Shown as a stage on the screen. |
+| 08 Maintenance / migration / 09 Diagnosis | **Display only** (if time allows: re-diagnosis) | Shown on the screen. If time allows, the app re-runs `diagnose.py` from `attempts.jsonl` to update the radar and feeds the result back to the factory's 01. "When a skill is updated, re-run 04 on every app" is explanation only. |
 
-### 04 テスト・QA の詳細
+### Stage 04 testing / QA details
 
-対象: `plan.json` の全語（約 10〜15 語）。すべて `skills/ja-pitch-accent/scripts/` を直接呼ぶ（LLM は使わない）。
+Target: every word in `plan.json` (about 10–15 words). All call `skills/ja-pitch-accent/scripts/` directly (no LLM).
 
-1. 正例: 各語 `(reading, accent)` を `render.py` → `judge.py`（`expected_accent = accent`）。`pass == true` が期待。
-2. 負例: 各語 `perturb.py` で別のアクセントを最大 2 つ → `render.py` → `judge.py`（`expected_accent` は正解のまま）。`pass == false` が期待（見分けられた）。
-3. お手本のずれ検出: 03 で作った実際のお手本の wav 自体を `judge.py` にかけ、`estimated_accent` が Kanjium の値と一致するか確認。一致しない語は `mismatches` に入れる（VOICEVOX の読みが辞書とずれている、または判定側の閾値が合っていない）。
-4. 生成物のスキーマ／整合チェック: `items.json` の各語が Kanjium に存在する、アクセント番号が辞書と一致する、同じ読みでアクセントが違う最小対の相手がいる、必須フィールドが欠けていない。1 件でも欠けたら失敗。
+1. Positive examples: for each word `(reading, accent)`, `render.py` → `judge.py` (`expected_accent = accent`). Expect `pass == true`.
+2. Negative examples: for each word, up to 2 other accents from `perturb.py` → `render.py` → `judge.py` (`expected_accent` stays the correct one). Expect `pass == false` (distinguished).
+3. Model-audio drift detection: run `judge.py` on the actual model wav produced in 03 and check that `estimated_accent` matches the Kanjium value. Words that do not match go into `mismatches` (VOICEVOX's reading drifts from the dictionary, or the judge's thresholds are off).
+4. Schema / consistency check of the generated output: every word in `items.json` exists in Kanjium, its accent number matches the dictionary, it has a minimal-pair partner with the same reading and a different accent, and no required field is missing. A single failure fails the check.
 
-デモ必須: 上記 3 または 4 が落ちるよう、生成物に間違ったアクセントを 1 件混ぜる。`/factory` 画面で検出 → 修正 → 再テストが緑、まで見せる。
+Required for the demo: mix one wrong accent into the generated output so that 3 or 4 above fails. Show detection → fix → re-test going green on the `/factory` screen.
 
-合格条件の例（`spec.json` に書く。環境次第で調整、要確認）:
+Example pass criteria (written in `spec.json`; tune depending on the environment, to verify):
 
-| 指標 | 条件 |
+| Metric | Criterion |
 |---|---|
-| 正例の合格率 | 90% 以上 |
-| 負例の拒否率（見分け） | 90% 以上 |
-| お手本と Kanjium の一致 | 100%（外れた語は出題から外す、でもよい） |
-| `judge` が `unvoiced`/例外になった数 | 0 |
+| Positive-example pass rate | 90% or more |
+| Negative-example rejection rate (distinguishing) | 90% or more |
+| Model audio vs. Kanjium agreement | 100% (dropping mismatched words from the questions is also acceptable) |
+| Number of `judge` results that were `unvoiced`/exceptions | 0 |
 
-`test_report.json` の例:
+Example `test_report.json`:
 ```json
 {"pass": false, "positive": {"n": 12, "ok": 11}, "negative": {"n": 22, "rejected": 17},
  "model_vs_kanjium": {"n": 12, "match": 11, "mismatches": [{"item_id":"hashi-0","expected":0,"estimated":2}]},
@@ -467,120 +467,120 @@ metadata:
 
 ---
 
-## 6. 作業の順序（依存関係）
+## 6. Work order (dependencies)
 
-1. `senseicore` と `skills/ja-pitch-accent/scripts/` の `lookup` / `display` / `render` / `judge`（これが 04 の土台）。
-2. 04 を単体で動かす（`python -m factory.stages.s04_test`）。ここを最優先で動かす。
-3. 01 → 03 → 06 の流れと `/factory` 画面（各工程の入力と成果物・テスト結果が見えること。デモ必須）。
-4. 02 と修正ループ、LLM の接続。デモ用の「04 が一度落ちて直る」仕込み。
-5. アプリ画面、05/07/08 の表示。
+1. `senseicore` and `lookup` / `display` / `render` / `judge` in `skills/ja-pitch-accent/scripts/` (the foundation of 04).
+2. Run 04 on its own (`python -m factory.stages.s04_test`). Get this working first, above all else.
+3. The 01 → 03 → 06 flow and the `/factory` screen (each stage's inputs, artifacts, and test results must be visible; required for the demo).
+4. 02 and the fix loop, connecting the LLM. The "04 fails once and gets fixed" setup for the demo.
+5. App screens, and the 05/07/08 displays.
 
 ---
 
-## 7. 生成するアプリ: アクセント最小対トレーナー（AISEI）
+## 7. The generated app: accent minimal-pair trainer (AISEI)
 
-Shin さん向け。静的な Web アプリ + FastAPI（採点用）。フロントは Vue または React（Shin さんが慣れている方。`npm create vue@latest` または `npm create vite@latest` で雛形を作る）。Oxlint や Vitest は入れても入れなくてもよい（今日は動くことを優先）。
+For Shin. A static web app + FastAPI (for scoring). The front end is Vue or React (whichever Shin is more comfortable with; scaffold with `npm create vue@latest` or `npm create vite@latest`). Oxlint and Vitest are optional (today, working comes first).
 
-### 7.1 画面
+### 7.1 Screens
 
-- 練習画面（`/`）: 最小対のカード（`雨 / 飴`、`箸 / 橋 / 端`、`柿 / 牡蠣` …）。
-  1. 語を選ぶと `bracket` 表記（`ハ[シ]ガ`）と、その語のお手本の波形/ピッチ曲線が出る。
-  2. お手本の再生ボタン（`generated/audio/*.wav`）。
-  3. 録音ボタン（`getUserMedia` + `MediaRecorder`）。「〇〇が」と言う。
-  4. 採点: `POST /api/judge` → 結果（合否、`message_ja`、検出したアクセントと期待）。
-  5. ピッチ曲線: お手本と自分の F0 を重ねて表示（拍ごとの `st`。SVG か `<canvas>`）。
-  6. 「聞き分けクイズ」: お手本をランダムに 1 つ再生して、どの語かを選ぶ（任意。余力）。
-- 診断画面（`/diagnose`）: 今日の適用例では、ここで学習者を診断する。診断用の語を順に録音 → `diagnose` → レーダーチャート（SVG の多角形）。この結果が工場の 01 の入力になる。軸は平板・頭高・中高・尾高の 4 つは実測。文法・語彙・漢字などは「未登録（スキルを足すと増える）」と薄く表示（図の 6 軸との対応）。
-- 工場の画面（`/factory`）: デモ必須。01〜08 を順に並べ、各工程が何を受け取って何を出したか（成果物、テスト結果）を表示する。`run.json` を数秒おきに読んで `status` を表示（実行中・完了・失敗・表示のみ）。04 の指標、`iterations`（失敗 → 修正 → 再テスト）が見える。審査員に見せる主役はアプリではなくこの画面。
-- このアプリについて（About）: クレジット（§8）。
+- Practice screen (`/`): minimal-pair cards (`雨 / 飴`, `箸 / 橋 / 端`, `柿 / 牡蠣` …).
+  1. Selecting a word shows the `bracket` notation (`ハ[シ]ガ`) and the waveform / pitch curve of that word's model audio.
+  2. A play button for the model audio (`generated/audio/*.wav`).
+  3. A record button (`getUserMedia` + `MediaRecorder`). The learner says 「〇〇が」.
+  4. Scoring: `POST /api/judge` → result (pass/fail, `message_ja`, the detected accent and the expected one).
+  5. Pitch curve: overlay the model's and the learner's F0 (per-mora `st`; SVG or `<canvas>`).
+  6. "Listening quiz": play one model at random and choose which word it is (optional; if time allows).
+- Diagnosis screen (`/diagnose`): in today's example application, the learner is diagnosed here. Record the diagnostic words in order → `diagnose` → radar chart (SVG polygon). This result becomes the input to the factory's 01. The four axes heiban, atamadaka, nakadaka, odaka are measured. Grammar, vocabulary, kanji, etc. are shown faintly as "not registered (adding skills adds axes)" (mapping to the diagram's 6 axes).
+- Factory screen (`/factory`): required for the demo. Lists 01–08 in order and shows what each stage received and produced (artifacts, test results). Reads `run.json` every few seconds and shows `status` (running, done, failed, display only). The 04 metrics and `iterations` (fail → fix → re-test) are visible. This screen, not the app, is the star we show the judges.
+- About this app (About): credits (§8).
 
-### 7.2 サーバー（`server/main.py`、FastAPI）
+### 7.2 Server (`server/main.py`, FastAPI)
 
 - `GET /api/health`
-- `GET /api/items` → `app/public/generated/items.json` と同じ内容
-- `POST /api/judge`（multipart: `item_id`, `audio`）→ `ffmpeg` で wav に変換 → `judge.py` と同じ関数を呼ぶ → JSON（§4.5 の出力）。録音ファイルは保存せず、一時ファイルを消す（外部に送らない）。
-- `POST /api/attempts`（余力）、`GET /api/radar`（余力、`diagnose.py`）
-- `GET /api/factory/run` → 最新の `run.json`
-- `POST /api/factory/start`（余力）→ 工場をサブプロセスで起動
-- `app/dist` を静的配信
-- 依存: `fastapi`、`uvicorn`、`python-multipart`、`numpy`、`praat-parselmouth`、`pydomino-prebuilt`（`requests` か `httpx`）
+- `GET /api/items` → same content as `app/public/generated/items.json`
+- `POST /api/judge` (multipart: `item_id`, `audio`) → convert to wav with `ffmpeg` → call the same function as `judge.py` → JSON (the §4.5 output). Do not store the recording file; delete the temporary file (do not send it externally).
+- `POST /api/attempts` (if time allows), `GET /api/radar` (if time allows, `diagnose.py`)
+- `GET /api/factory/run` → the latest `run.json`
+- `POST /api/factory/start` (if time allows) → launch the factory as a subprocess
+- Serve `app/dist` as static files
+- Dependencies: `fastapi`, `uvicorn`, `python-multipart`, `numpy`, `praat-parselmouth`, `pydomino-prebuilt` (`requests` or `httpx`)
 
-### 7.3 フロント構成
+### 7.3 Front-end structure
 
 ```
 app/src/
 ├── main.ts   App.vue   router.ts
 ├── views/{Practice,Diagnose,Factory,About}.vue
 ├── components/{ItemCard,RecorderButton,PitchCurve,RadarChart,StageTimeline}.vue
-├── api.ts          # fetch ラッパと型（items, judge result, run.json）
-└── types.ts        # Item, JudgeResult, RunLog …（§4, §5 の JSON と同じ形）
+├── api.ts          # fetch wrapper and types (items, judge result, run.json)
+└── types.ts        # Item, JudgeResult, RunLog … (same shapes as the JSON in §4, §5)
 ```
 
 ---
 
-## 8. クレジット・ライセンス（README と About 画面に必ず入れる）
+## 8. Credits and licenses (must be in the README and on the About screen)
 
-- Kanjium（CC BY-SA 4.0）: "The pitch accent notation, verb particle data, phonetics, homonyms and other additions or modifications to EDICT, KANJIDIC or KRADFILE were provided by Uros O. through his free database." ＋ https://github.com/mifunetoshiro/kanjium へのリンク、ライセンス名。EDRDG の出典（文言は要確認）。
-- VOICEVOX: 使うキャラクターごとに「VOICEVOX:ずんだもん」のように表記（キャラクターの規約で必須）。アプリのこのクレジット画面と README、デモ動画にも出す。
-- pydomino（MIT）、parselmouth / Praat、FastAPI、Vue などは README に一覧。
-- 学習者の録音: サーバーに保存しない、外部に送らないことを About に書く。
-
----
-
-## 9. Claude Code への注意（`CLAUDE.md` に転記）
-
-- アクセントの数字を自分の知識で書かない。必ず `lookup.py` の結果を使う。
-- `skills/*/scripts/` の入出力は §2.3 の規約を壊さない。
-- 修正ループで触ってよいのは `judge_params.json` だけ。
-- 外部ネットワークに録音を送るコードを書かない。
-- 日本語のテキスト（画面・メッセージ）は日本語で。コードのコメントは短く。
-- 迷ったら動くものを優先。余力の機能は後回し。
+- Kanjium (CC BY-SA 4.0): "The pitch accent notation, verb particle data, phonetics, homonyms and other additions or modifications to EDICT, KANJIDIC or KRADFILE were provided by Uros O. through his free database." + a link to https://github.com/mifunetoshiro/kanjium and the license name. EDRDG attribution (wording to verify).
+- VOICEVOX: credit each character used, e.g. 「VOICEVOX:ずんだもん」 (required by the character's terms). Show it on the app's credits screen, in the README, and in the demo video too.
+- pydomino (MIT), parselmouth / Praat, FastAPI, Vue, etc. are listed in the README.
+- Learner recordings: state in About that they are not stored on the server and not sent externally.
 
 ---
 
-## 10. 作業分担の候補と時間配分（案）
+## 9. Notes for Claude Code (transcribed into `CLAUDE.md`)
 
-### 作業分担（ふわっとした案）
-| 担当 | 案 |
+- Never write accent numbers from your own knowledge. Always use the result of `lookup.py`.
+- Do not break the §2.3 conventions for the I/O of `skills/*/scripts/`.
+- In the fix loop, only `judge_params.json` may be touched.
+- Do not write code that sends recordings to an external network.
+- Judge-facing screens and docs are in English; learner-facing Japanese content (screens, messages) stays in Japanese. Keep code comments short.
+- When in doubt, prefer what works. Leave the if-time-allows features for later.
+
+---
+
+## 10. Proposed division of work and time allocation (draft)
+
+### Division of work (rough proposal)
+| Owner | Proposal |
 |---|---|
-| 雄大さん（Claude Code） | `factory/`、`skills/` の SKILL.md・規約、`app/` の画面、全体の統合、`judge_params.json` の調整（日本語教師としての耳） |
-| Shin さん | `senseicore/`（audio / f0 / align / voicevox）と `judge.py` の実装・実測、VOICEVOX の起動と音声の確認、診断用の録音（Shin さんの声）、`server/main.py` |
-| 2 人で | 04 の実測と閾値決め、デモ動画の流れ、README とクレジット |
+| Yudai (Claude Code) | `factory/`, `skills/` SKILL.md and conventions, `app/` screens, overall integration, tuning `judge_params.json` (with a Japanese-language teacher's ear) |
+| Shin | `senseicore/` (audio / f0 / align / voicevox) and implementing and measuring `judge.py`, launching VOICEVOX and checking the audio, the diagnostic recordings (Shin's voice), `server/main.py` |
+| Both | Measuring 04 and deciding thresholds, the demo video flow, README and credits |
 
-フロントの土台は Vue でも React でもよい（Shin さんが慣れている方）。`npm create vue@latest` または `npm create vite@latest`（React）で始める。
+The front-end base can be Vue or React (whichever Shin is more comfortable with). Start with `npm create vue@latest` or `npm create vite@latest` (React).
 
-### 時間配分の目安（JST、今 17:15 頃）
-| 時刻 | やること |
+### Rough time allocation (JST, currently around 17:15)
+| Time | What to do |
 |---|---|
-| 〜17:40 | リポジトリ clone、`uv` 環境、VOICEVOX 起動確認、`pydomino-prebuilt` / `parselmouth` のインストール確認（Mac arm64 で通るか） |
-| 〜18:30 | 一通り動く: `lookup` `display` `render` `judge` が動き、04 が走り、`factory.run` が 01→06 を通る（LLM は固定出力でよい） |
-| 〜19:30 | 修正: 閾値調整、LLM（01/02/修正）を接続、app の画面と `/factory`、クレジット、README |
-| 19:30〜20:10 | デモ動画（90 秒）の撮影・編集。保険に `--no-llm` で通る状態を確認 |
-| 20:10〜20:30 | 提出: GitHub URL の確認、README、動画の提出（提出方法は要確認）。20:30 が締め切り |
+| until 17:40 | Clone the repository, `uv` environment, confirm VOICEVOX launches, confirm `pydomino-prebuilt` / `parselmouth` install (whether they work on Mac arm64) |
+| until 18:30 | Everything runs once: `lookup` `display` `render` `judge` work, 04 runs, `factory.run` passes 01→06 (fixed LLM outputs are fine) |
+| until 19:30 | Fixes: threshold tuning, connect the LLM (01/02/fix), app screens and `/factory`, credits, README |
+| 19:30–20:10 | Shoot and edit the demo video (90 seconds). As insurance, confirm it passes with `--no-llm` |
+| 20:10–20:30 | Submit: check the GitHub URL, README, submit the video (submission method to verify). 20:30 is the deadline |
 
-優先順位: 04 が動く（検出→修正→再テスト含む）> `/factory` 画面 > 01〜03 と 06 の通し > アプリの録音〜採点 > それ以外。
+Priorities: 04 works (including detect → fix → re-test) > the `/factory` screen > end-to-end 01–03 and 06 > recording-to-scoring in the app > everything else.
 
 ---
 
-## 11. 確認できた事実 / 要確認
+## 11. Verified facts / to verify
 
-### 確認できた事実
-- Kanjium `accents.txt`: 形式（タブ区切り 3 列、124,137 行、品詞付き・読み空の例外あり）、雨1/飴0/箸1/橋2/端0 などの値を実ファイルで確認。ライセンスは CC BY-SA 4.0、表示文言は README に記載。
-- VOICEVOX ENGINE: README の API の流れと Docker の起動コマンド、AquesTalk 風記法のルール、`AccentPhrase.accent` が 1 以上かつ拍数以下、句頭の `'` はエラー、各句に `'` が 1 つ必要（engine のソースで確認）。
-- pydomino: 本家は MIT・導入に CMake が必要。`pydomino-prebuilt`（PyPI）が Linux/Windows/macOS 向けの wheel とモデルを同梱。調査用の Linux 環境（Python 3.13）で導入と API の動作を確認（ダミー音声）。
-- parselmouth: 0.4.7 が導入でき、wav 読み込み → 16kHz モノラル化 → pydomino への入力、F0 抽出が動くことを確認（合成音）。
-- ボイスキャラクターの利用規約: 「VOICEVOX:キャラクター名」のクレジットが必須。
-- Claude Code: プロジェクトのスキルは `.claude/skills/<name>/SKILL.md`。スキルフォルダへのシンボリックリンクが使える（公式ドキュメント）。`claude-agent-sdk` が PyPI にある。
+### Verified facts
+- Kanjium `accents.txt`: format (tab-separated, 3 columns, 124,137 lines, with exceptions such as part-of-speech tags and empty readings), and values such as 雨1/飴0/箸1/橋2/端0 checked in the actual file. License is CC BY-SA 4.0; attribution wording is in the README.
+- VOICEVOX ENGINE: the README's API flow and Docker launch commands, the AquesTalk-style notation rules, `AccentPhrase.accent` being at least 1 and at most the mora count, `'` at the start of a phrase being an error, and one `'` being required per phrase (confirmed in the engine source).
+- pydomino: the original is MIT and requires CMake to install. `pydomino-prebuilt` (PyPI) bundles wheels and the model for Linux/Windows/macOS. Installation and API behavior confirmed in the research Linux environment (Python 3.13) with dummy audio.
+- parselmouth: 0.4.7 installs, and wav loading → 16kHz mono → pydomino input, plus F0 extraction, work (with a synthetic tone).
+- Voice character terms of use: the credit 「VOICEVOX:キャラクター名」 is required.
+- Claude Code: project skills live at `.claude/skills/<name>/SKILL.md`. Symlinks to skill folders work (official docs). `claude-agent-sdk` is on PyPI.
 
-### 要確認
-1. VOICEVOX ENGINE の実機動作（`/accent_phrases` と `/synthesis` の応答、出力のサンプルレート、平板を「句末に `'`」で作った音が実際に平板に聞こえるか）。Docker がない環境で調べたため未検証。
-2. Apple Silicon の Mac で VOICEVOX の Docker イメージが動くか。動かなければアプリ版を使う。
-3. `pydomino-prebuilt` の macOS arm64 での導入と、実際の発話でのアラインメント精度。
-4. `judge` の閾値（`drop_threshold_st` など）。実測で決める。判定が声質・マイクで揺れる可能性。
-5. 使う VOICEVOX キャラクターの `speaker` ID（`GET /speakers` で確認）。
-6. EDRDG 由来のデータに必要な表示文言、派生ファイルの CC BY-SA の扱い。
-7. SKILL.md の `metadata` の独自キーの扱い、`.claude/skills` のシンボリックリンクが読まれるか（ドキュメント上は可）。
-8. `claude-agent-sdk` / `claude -p` の認証（API キー or ログイン）、SDK でプロジェクトのスキルを読み込む設定。
-9. ffmpeg が Shin さんの環境にあるか（なければフロントで WAV 化）。
-10. 辞書の値の揺れ（秋・空きなど）。日本語教師の雄大さんの感覚で出題語を決める。
-11. 外部公開の方法（Tunnel 等）と、ハッカソンの提出方法（フォームの場所）。
+### To verify
+1. VOICEVOX ENGINE behavior on real hardware (the `/accent_phrases` and `/synthesis` responses, the output sample rate, whether audio made heiban via "`'` at the end of the phrase" actually sounds heiban). Untested because research was done in an environment without Docker.
+2. Whether the VOICEVOX Docker image runs on an Apple Silicon Mac. If not, use the app version.
+3. Installing `pydomino-prebuilt` on macOS arm64, and its alignment accuracy on real speech.
+4. `judge` thresholds (`drop_threshold_st`, etc.). Decided by real measurement. Judgments may vary with voice quality and microphone.
+5. The `speaker` ID of the VOICEVOX character we use (check with `GET /speakers`).
+6. The attribution wording required for EDRDG-derived data, and how CC BY-SA applies to derivative files.
+7. How SKILL.md's custom `metadata` keys are handled, and whether the `.claude/skills` symlink is read (possible per the docs).
+8. Authentication for `claude-agent-sdk` / `claude -p` (API key or login), and the SDK setting to load project skills.
+9. Whether Shin's environment has ffmpeg (if not, convert to WAV in the front end).
+10. Variation in dictionary values (秋, 空き, etc.). Yudai, as a Japanese-language teacher, decides the question words by ear.
+11. How to expose publicly (Tunnel, etc.), and how to submit to the hackathon (where the form is).
