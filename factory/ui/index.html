@@ -80,6 +80,7 @@ td .play { background: none; border: 1px solid var(--line); color: var(--text); 
     <span>run <b class="mono" id="run-id">–</b></span>
     <span>learner <b id="learner">–</b></span>
     <span>skill <b class="mono">ja-pitch-accent</b></span>
+    <span>built by <b id="build-by">–</b></span>
     <span>audio <b id="engine">–</b></span>
     <span>status <b id="status">–</b></span>
   </div>
@@ -170,7 +171,7 @@ function renderIters(run) {
     <div class="iter ${it.result}"><div class="n">${it.n}</div><div class="t">
       <b>04 ${it.result === "pass" ? "PASS" : "FAIL"}</b> <span class="empty mono">${esc(it.summary || "")}</span>
       ${(it.detected || []).length ? `<ul>${it.detected.map(d => `<li>detected: ${esc(d)}</li>`).join("")}</ul>` : ""}
-      ${it.fix ? `<ul><li class="fix">fix: ${esc(it.fix)}</li></ul>` : ""}
+      ${it.fix ? `<ul><li class="fix">fix${it.fix_by ? " (" + esc(it.fix_by) + ")" : ""}: ${esc(it.fix)}</li></ul>` : ""}
       ${(it.reverted || []).length ? `<ul><li>reverted source diff: ${esc(it.reverted.join(", "))}</li></ul>` : ""}
     </div></div>`).join("");
 }
@@ -217,6 +218,7 @@ async function tick() {
   document.getElementById("run-id").textContent = run.run_id;
   document.getElementById("learner").textContent = run.learner;
   document.getElementById("engine").textContent = run.engine || "–";
+  document.getElementById("build-by").textContent = (run.build_by || "–") + (run.demo_fault ? " + planted fault" : "");
   document.getElementById("status").textContent = run.status;
   renderStages(run);
   renderIters(run);
