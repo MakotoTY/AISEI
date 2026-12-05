@@ -4,18 +4,21 @@ in:  {"audio":"path.wav","reading":"ハシ","expected_accent":2,"carrier":"ガ",
 out: {"ok":true,"pass":true,"expected_accent":2,"estimated_accent":2,"expected_hl":"LHL","estimated_hl":"LHL",
       "drops_st":[...],"moras":[...],"alignment":"uniform","message_ja":"..."}
 
-Interim version: F0 from parselmouth (pure-Python fallback), morae split uniformly over the voiced span
-(SPEC §4.5 step 8). The pydomino path from senseicore replaces the uniform split when it lands.
+F0 from parselmouth (pure-Python fallback). Mora intervals from pydomino phoneme alignment; if pydomino is
+missing or fails, morae are split uniformly over the voiced span (SPEC §4.5 step 8, alignment "uniform").
 """
 from __future__ import annotations
 
+import contextlib
 import math
+import os
 import statistics
+import sys
 import struct
 import wave
 from pathlib import Path
 
-from _common import REPO_ROOT, fail, load_json, run, split_morae
+from _common import _SMALL, REPO_ROOT, ROMAJI, fail, load_json, run, split_morae
 from display import render_display
 
 FRAME = 0.01
@@ -55,6 +58,72 @@ def _f0_zero_cross(path: Path, floor: float, ceil: float) -> list[float]:
     return out
 
 
+def mora_phonemes(morae: list[str]) -> list[list[str]]:
+    """Kana morae -> pydomino phonemes per mora, e.g. ハ -> [h, a], ン -> [N], ッ -> [cl]."""
+    out: list[list[str]] = []
+    for m in morae:
+        if m == "ン":
+            out.append(["N"])
+        elif m == "ッ":
+            out.append(["cl"])
+        elif m == "ー":
+            out.append([out[-1][-1] if out else "a"])
+        else:
+            base = ROMAJI.get(m[0])
+            if base is None:
+                fail("bad_reading", f"no phonemes for {m}")
+            if len(m) == 2 and m[1] in _SMALL:
+                cons = base[:-1]
+                cons += "" if cons in ("sh", "ch", "j") else "y"
+                rom = cons + _SMALL[m[1]]
+            else:
+                rom = base
+            cons, vowel = rom[:-1], rom[-1]
+            out.append([cons, vowel] if cons else [vowel])
+    return out
+
+
+@contextlib.contextmanager
+def _quiet_stdout():
+    """pydomino prints to stdout (C level); keep stdout clean for the JSON contract."""
+    sys.stdout.flush()
+    saved = os.dup(1)
+    os.dup2(2, 1)
+    try:
+        yield
+    finally:
+        sys.stdout.flush()
+        os.dup2(saved, 1)
+        os.close(saved)
+
+
+def _pydomino_windows(path: Path, morae: list[str]) -> list[tuple[float, float, float, float]] | None:
+    """Per mora: (mora_start, mora_end, vowel_start, vowel_end) in seconds, or None if unavailable."""
+    try:
+        import numpy as np  # type: ignore
+        import parselmouth  # type: ignore
+        import pydomino  # type: ignore
+    except ImportError:
+        return None
+    phs = mora_phonemes(morae)
+    flat = [p for m in phs for p in m]
+    try:
+        y = parselmouth.Sound(str(path)).convert_to_mono().resample(16000).values[0].astype(np.float32)
+        with _quiet_stdout():
+            seg = pydomino.Aligner().align(y, " ".join(["pau", *flat, "pau"]), 3)
+    except Exception:  # noqa: BLE001
+        return None
+    seg = [s for s in seg if s[2] != "pau"]
+    if [s[2] for s in seg] != flat:
+        return None
+    out, i = [], 0
+    for m in phs:
+        part = seg[i:i + len(m)]
+        i += len(m)
+        out.append((part[0][0], part[-1][1], part[-1][0], part[-1][1]))
+    return out
+
+
 def _st(f: float, ref: float) -> float:
     return 12 * math.log2(f / ref)
 
@@ -73,19 +142,25 @@ def judge(audio: Path, reading: str, expected: int, carrier: str = "ガ", params
                 "message_ja": "声の高さが取れませんでした。もう少し大きな声で、静かな場所で言ってみてください。"}
     if len(voiced) < N * 3:
         return unvoiced
-    a, b = voiced[0], voiced[-1] + 1
-    seg = (b - a) / N
     ref = statistics.median(f0[i] for i in voiced)
     core = p["core_window_ratio"]
+    wins = None if p.get("no_align") else _pydomino_windows(audio, allm)
+    alignment = "pydomino" if wins else "uniform"
+    if not wins:
+        a, b = voiced[0] * FRAME, (voiced[-1] + 1) * FRAME
+        seg = (b - a) / N
+        wins = [(a + k * seg, a + (k + 1) * seg) * 2 for k in range(N)]
     moras, sts = [], []
-    for k, kana in enumerate(allm):
-        s, e = a + k * seg, a + (k + 1) * seg
-        cs, ce = int(s + seg * (1 - core) / 2), int(math.ceil(e - seg * (1 - core) / 2))
-        vals = [f0[i] for i in range(cs, min(ce, len(f0))) if f0[i] > 0]
+    for kana, (s, e, vs, ve) in zip(allm, wins):
+        mid = vs + (ve - vs) * p.get("core_window_center", 0.5)
+        half = (ve - vs) * core / 2
+        lo, hi = max(vs, mid - half), min(ve, mid + half)
+        cs, ce = int(lo / FRAME), int(math.ceil(hi / FRAME))
+        vals = [f0[i] for i in range(cs, min(max(ce, cs + 1), len(f0))) if f0[i] > 0]
         hz = statistics.median(vals) if vals else None
         st = round(_st(hz, ref), 2) if hz else None
         sts.append(st)
-        moras.append({"kana": kana, "start": round(s * FRAME, 3), "end": round(e * FRAME, 3),
+        moras.append({"kana": kana, "start": round(s, 3), "end": round(e, 3),
                       "f0_hz": round(hz, 1) if hz else None, "st": st})
     if sum(1 for v in sts if v is not None) / N < p["min_voiced_moras_ratio"]:
         return unvoiced
@@ -102,7 +177,7 @@ def judge(audio: Path, reading: str, expected: int, carrier: str = "ガ", params
     msg = f"{where(est)}（お手本どおり）" if ok else f"{where(est)}。お手本は{where(expected)}です"
     return {"ok": True, "pass": ok, "expected_accent": expected, "estimated_accent": est,
             "expected_hl": exp_d["hl"], "estimated_hl": est_d["hl"], "drops_st": drops, "moras": moras,
-            "alignment": "uniform", "message_ja": msg}
+            "alignment": alignment, "message_ja": msg}
 
 
 def main(inp: dict) -> dict:
