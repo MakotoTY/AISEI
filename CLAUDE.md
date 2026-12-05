@@ -4,7 +4,7 @@ c0mpiled-15 (submission at 20:30 JST: a 90-second selfie demo video + GitHub URL
 
 ## Project
 
-AISEI (AI + Sensei, pronounced the same as "I say") is a Software Factory that builds teacher apps for learners. The star we show the judges is the factory (stages 01–08), not the app. The app is a fixed base template; the factory only swaps out `items.json`, the model audio, and the settings. Diagnosis is not a required entry point of the factory; it is one of today's example applications, and it is performed by the produced app. Today's implementation example is Japanese (Tokyo-style) pitch accent. We do not claim support for all languages. We position other languages as something the design lets us add later as skills.
+AISEI (AI + Sensei, pronounced the same as "I say") is a Software Factory that builds teacher apps for learners. The star we show the judges is the factory (stages 01–08), not the app. "Software Factory" here means: a spec drives agents that build the product, and a harness (not human review) decides whether it ships (SPEC §0). The app is a fixed base template; the factory only swaps out `items.json`, the model audio, and the settings. Diagnosis is not a required entry point of the factory; it is one of today's example applications, and it is performed by the produced app. Today's implementation example is Japanese (Tokyo-style) pitch accent. We do not claim support for all languages. We position other languages as something the design lets us add later as skills.
 
 ## Repository layout and ownership
 
@@ -91,12 +91,12 @@ Recording format: SPEC converts to WAV on the server with ffmpeg. If Shin's envi
 
 The following are placeholders. Update this section once they are decided.
 
-- Python version: **TBD** (SPEC says `>=3.11`; `pydomino-prebuilt` supports 3.11–3.14)
-- VOICEVOX `speaker` ID: **TBD** (check with `GET http://localhost:50021/speakers`)
+- Python version: 3.12 (`.python-version`; `uv venv --python 3.12 .venv`). SPEC says `>=3.11`; `pydomino-prebuilt` supports 3.11–3.14
+- VOICEVOX `speaker` ID: 3 (ずんだもん ノーマル, credit 「VOICEVOX:ずんだもん」). Factory default; override with `--speaker`
 - Server port: **TBD** (SPEC proposal: `8000`; example launch `uvicorn server.main:app --port 8000`)
 - Branching: **TBD** (proposal: each person works on their own branch, small commits, merge into `main` often. `feat/factory-pipeline` already exists but its contents are still the same as `main`)
 
-VOICEVOX ENGINE runs at `http://localhost:50021`. The Windows / Mac app version is fine. Docker is not needed.
+VOICEVOX ENGINE runs at `http://localhost:50021` (override with `VOICEVOX_URL`). The Windows / Mac app version is fine; on Mac the bundled engine also runs headless: `/Applications/VOICEVOX.app/Contents/Resources/vv-engine/run --cpu_num_threads 2`. Docker is not needed. Without an engine the factory falls back to synth tones.
 
 ## Cross-platform (Mac / Windows)
 
@@ -123,15 +123,17 @@ Input/output (§2.3):
 - Failure: `{"ok": false, "error": {"code": "...", "message": "..."}}`, exit code 1
 - Unsupported: `{"ok": false, "error": {"code": "not_supported"}}`
 - The common wrapper is `run(main_fn)` in `senseicore/contract.py`. Each script only writes `def main(inp: dict) -> dict`
-- Never write accent numbers from your own knowledge. Always use the result of `lookup.py` (Kanjium)
+- Never write accent numbers from your own knowledge into code or data. Always use the result of `lookup.py` (Kanjium). The factory's build agent may propose numbers, but only as untested proposals that stage 04 checks
 
 Claude Code reads the skill through the `.claude/skills/ja-pitch-accent` symlink. **To verify:** symlinks on Windows may require Developer Mode. If they cannot be used, copy the folder instead (fallback).
 
 ## QA
 
-Stage 04 tests run as deterministic code. Never let an LLM decide that "there is no problem". Required for the demo: mix one wrong accent into the generated output, have the test detect it, fix it, and show the re-test going green.
+Stage 04 tests run as deterministic code. Never let an LLM decide that "there is no problem". Required for the demo: the build agent (03) proposes the practice content, 04 catches a real mistake it made (an accent number that disagrees with Kanjium or with the acoustics), the agent fixes it, and the re-test goes green. Record a real run into `factory/fixtures/llm/` so `--no-llm` replays it. `--fault` (plant one wrong accent, marked `demo_fault`) is the fallback if a live run makes no mistake.
 
-In the fix loop, the only source file that may be touched is `skills/ja-pitch-accent/data/judge_params.json` (the factory reverts any other source diff). The planted demo error is fixed in generated data, which is outside this restriction.
+In the fix loop, the only source file that may be touched is `skills/ja-pitch-accent/data/judge_params.json` (the factory reverts any other source diff). Generated data (`proposal.json`, `app/public/generated/`) is outside this restriction.
+
+Memory: each judge process loads parselmouth + pydomino. The factory runs 2 at a time (`AISEI_WORKERS`); more than that next to VOICEVOX crashed a 16 GB Mac.
 
 ## Priorities
 
