@@ -113,7 +113,7 @@ td .play { background: none; border: 1px solid var(--line); color: var(--text); 
 <script>
 const qs = new URLSearchParams(location.search);
 const API = qs.get("api") || "";
-const POLL_MS = 1500;
+const POLL_MS = 700;
 const LABELS = { "01": "Spec", "02": "Design", "03": "Build", "04": "Test / QA", "05": "Review", "06": "Deploy", "07": "Operate", "08": "Maintain" };
 const METRICS = [
   ["positive_pass_rate", "Correct accent accepted"],
@@ -241,7 +241,9 @@ document.addEventListener("click", e => {
 });
 document.getElementById("start").addEventListener("click", async () => {
   document.getElementById("start").disabled = true;
-  await fetch(API + "/api/factory/start" + (qs.get("llm") === "1" ? "?llm=1" : ""), { method: "POST" });
+  const q = new URLSearchParams();
+  for (const k of ["llm", "pace"]) if (qs.get(k)) q.set(k, qs.get(k));
+  await fetch(API + "/api/factory/start?" + q, { method: "POST" });
 });
 tick();
 setInterval(tick, POLL_MS);
