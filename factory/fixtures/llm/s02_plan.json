@@ -1,4 +1,10 @@
 {
-  "readings": ["ハシ", "ハナ", "カミ", "イマ", "アメ"],
-  "rationale": "Groups that contain an odaka word come first (ハシ, ハナ, カミ, イマ); アメ is kept as a warm-up pair the learner already gets right."
+  "readings": [
+    "ハシ",
+    "ハナ",
+    "カミ",
+    "カキ",
+    "アメ"
+  ],
+  "rationale": "Groups that contain an odaka word come first (ハシ, ハナ, カミ); カキ and アメ are warm-up pairs the learner already gets right."
 }
