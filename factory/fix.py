@@ -60,10 +60,13 @@ def fix_generated(report: dict, ctx: dict) -> list[str]:
         e = skill("lookup", {"mode": "entry", "surface": it["surface"], "reading": it["reading"]})["entries"]
         truth = next(x for x in e if len(x["accent"]) == 1)
         old = it["accent"]
+        if old == truth["accent"][0]:
+            continue  # data already right: the audio drifts (drop_drifting handles it)
         it["accent"], it["type"] = truth["accent"][0], truth["type"]
         _, display[it["id"]] = build_item(it, carrier, ctx)
         notes.append(f"{it['surface']} ({it['id']}): accent {old}→{it['accent']} from Kanjium, re-rendered audio")
-    write_items(items, display)
+    if notes:
+        write_items(items, display)
     return notes
 
 
