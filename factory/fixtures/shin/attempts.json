@@ -1,0 +1,90 @@
+{
+  "learner": "shin",
+  "note": "Sample attempts for --no-llm runs. Replace with the app's diagnosis output.",
+  "attempts": [
+    {
+      "surface": "飴",
+      "reading": "アメ",
+      "expected": 0,
+      "estimated": 0,
+      "pass": true
+    },
+    {
+      "surface": "桜",
+      "reading": "サクラ",
+      "expected": 0,
+      "estimated": 0,
+      "pass": true
+    },
+    {
+      "surface": "車",
+      "reading": "クルマ",
+      "expected": 0,
+      "estimated": 0,
+      "pass": true
+    },
+    {
+      "surface": "雨",
+      "reading": "アメ",
+      "expected": 1,
+      "estimated": 1,
+      "pass": true
+    },
+    {
+      "surface": "猫",
+      "reading": "ネコ",
+      "expected": 1,
+      "estimated": 1,
+      "pass": true
+    },
+    {
+      "surface": "命",
+      "reading": "イノチ",
+      "expected": 1,
+      "estimated": 1,
+      "pass": true
+    },
+    {
+      "surface": "お菓子",
+      "reading": "オカシ",
+      "expected": 2,
+      "estimated": 2,
+      "pass": true
+    },
+    {
+      "surface": "日本",
+      "reading": "ニホン",
+      "expected": 2,
+      "estimated": 0,
+      "pass": false
+    },
+    {
+      "surface": "先生",
+      "reading": "センセイ",
+      "expected": 3,
+      "estimated": 3,
+      "pass": true
+    },
+    {
+      "surface": "橋",
+      "reading": "ハシ",
+      "expected": 2,
+      "estimated": 0,
+      "pass": false
+    },
+    {
+      "surface": "花",
+      "reading": "ハナ",
+      "expected": 2,
+      "estimated": 0,
+      "pass": false
+    },
+    {
+      "surface": "男",
+      "reading": "オトコ",
+      "expected": 3,
+      "estimated": 3,
+      "pass": true
+    }
+  ]
+}

@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AISEI Factory</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;600&family=IBM+Plex+Sans:wght@400;600;700&family=Noto+Sans+JP:wght@400;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg: #0f1115; --panel: #171a21; --line: #262b36; --text: #e8eaf0; --muted: #8a92a6;
+  --done: #3ecf8e; --failed: #ff5d5d; --running: #ffc53d; --pending: #4a5163; --display: #6ea8fe; --skipped: #6b7280;
+  --accent: #ffc53d;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.5 "IBM Plex Sans", "Noto Sans JP", sans-serif; }
+.mono { font-family: "IBM Plex Mono", ui-monospace, monospace; }
+.jp { font-family: "Noto Sans JP", sans-serif; }
+header { display: flex; align-items: center; gap: 20px; padding: 18px 28px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+h1 { margin: 0; font-size: 22px; letter-spacing: .02em; }
+h1 span { color: var(--accent); }
+.meta { color: var(--muted); font-size: 13px; display: flex; gap: 16px; flex-wrap: wrap; }
+.meta b { color: var(--text); font-weight: 600; }
+.spacer { flex: 1; }
+button { background: var(--accent); color: #111; border: 0; border-radius: 8px; padding: 9px 16px; font: 600 14px "IBM Plex Sans", sans-serif; cursor: pointer; }
+button:disabled { opacity: .5; cursor: default; }
+main { padding: 22px 28px 40px; display: grid; gap: 22px; }
+.pipeline { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 10px; }
+.stage { background: var(--panel); border: 1px solid var(--line); border-top: 4px solid var(--pending); border-radius: 10px; padding: 12px; min-height: 150px; display: flex; flex-direction: column; gap: 6px; transition: border-color .3s; }
+.stage .id { font: 600 12px "IBM Plex Mono", monospace; color: var(--muted); display: flex; justify-content: space-between; }
+.stage .label { font-weight: 700; font-size: 15px; }
+.stage .label small { font-weight: 400; color: var(--muted); font-size: 12px; margin-left: 4px; }
+.stage .summary { font-size: 12.5px; color: #c8ccd8; word-break: break-word; }
+.stage .arts { margin-top: auto; display: flex; flex-wrap: wrap; gap: 4px; }
+.stage .arts a { font: 11px "IBM Plex Mono", monospace; color: var(--display); text-decoration: none; background: #1e2430; padding: 1px 6px; border-radius: 4px; }
+.badge { font: 600 11px "IBM Plex Mono", monospace; text-transform: uppercase; letter-spacing: .04em; }
+.s-done { border-top-color: var(--done); } .s-done .badge { color: var(--done); }
+.s-failed { border-top-color: var(--failed); } .s-failed .badge { color: var(--failed); }
+.s-running { border-top-color: var(--running); box-shadow: 0 0 0 1px var(--running) inset; } .s-running .badge { color: var(--running); }
+.s-display_only { border-top-color: var(--display); } .s-display_only .badge { color: var(--display); }
+.s-skipped { border-top-color: var(--skipped); } .s-skipped .badge { color: var(--skipped); }
+.s-pending { opacity: .55; }
+.s-star { outline: 2px solid #ffc53d33; outline-offset: 2px; }
+.grid2 { display: grid; grid-template-columns: 1.25fr 1fr; gap: 22px; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; }
+.panel h2 { margin: 0 0 12px; font-size: 15px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .06em; }
+.metric { display: grid; grid-template-columns: 210px 1fr 90px; align-items: center; gap: 12px; margin: 10px 0; }
+.bar { height: 12px; background: #232836; border-radius: 6px; position: relative; overflow: hidden; }
+.bar i { position: absolute; inset: 0 auto 0 0; border-radius: 6px; background: var(--done); transition: width .5s; }
+.bar.bad i { background: var(--failed); }
+.bar em { position: absolute; top: -3px; bottom: -3px; width: 2px; background: #fff8; }
+.metric .v { font: 600 14px "IBM Plex Mono", monospace; text-align: right; }
+.iters { display: flex; flex-direction: column; gap: 10px; }
+.iter { display: grid; grid-template-columns: 38px 1fr; gap: 12px; align-items: start; }
+.iter .n { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; font: 700 15px "IBM Plex Mono", monospace; color: #111; }
+.iter.fail .n { background: var(--failed); } .iter.pass .n { background: var(--done); }
+.iter .t { font-size: 14px; }
+.iter .t b { font-family: "IBM Plex Mono", monospace; }
+.iter ul { margin: 4px 0 0; padding-left: 18px; color: #c8ccd8; font-size: 13.5px; }
+.iter .fix { color: var(--accent); }
+.empty { color: var(--muted); font-size: 14px; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th { text-align: left; color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; letter-spacing: .05em; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+td { padding: 7px 8px; border-bottom: 1px solid #1f232d; }
+tr.bad td { background: #ff5d5d18; }
+td .play { background: none; border: 1px solid var(--line); color: var(--text); padding: 2px 9px; border-radius: 6px; font-size: 12px; }
+.bracket { font: 600 16px "Noto Sans JP", sans-serif; letter-spacing: .04em; }
+.radar-wrap { display: flex; gap: 18px; align-items: center; flex-wrap: wrap; }
+.spec { font-size: 14px; color: #c8ccd8; flex: 1; min-width: 220px; }
+.spec b { color: var(--text); }
+.pill { display: inline-block; background: #ffc53d22; color: var(--accent); border-radius: 999px; padding: 1px 10px; font-weight: 600; }
+@media (max-width: 1100px) { .pipeline { grid-template-columns: repeat(4, minmax(0, 1fr)); } .grid2 { grid-template-columns: 1fr; } }
+@media (max-width: 560px) { header, main { padding-left: 16px; padding-right: 16px; } .pipeline { grid-template-columns: repeat(2, minmax(0, 1fr)); } .metric { grid-template-columns: 1fr 70px; } .metric .bar { grid-column: 1 / -1; grid-row: 2; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>AISEI <span>Factory</span></h1>
+  <div class="meta">
+    <span>run <b class="mono" id="run-id">–</b></span>
+    <span>learner <b id="learner">–</b></span>
+    <span>skill <b class="mono">ja-pitch-accent</b></span>
+    <span>audio <b id="engine">–</b></span>
+    <span>status <b id="status">–</b></span>
+  </div>
+  <div class="spacer"></div>
+  <button id="start">Run factory</button>
+</header>
+<main>
+  <section class="pipeline" id="pipeline"></section>
+  <div class="grid2">
+    <section class="panel">
+      <h2>04 Test / QA — deterministic, no LLM</h2>
+      <div id="metrics"><p class="empty">Waiting for stage 04…</p></div>
+    </section>
+    <section class="panel">
+      <h2>Detect → fix → re-test</h2>
+      <div class="iters" id="iters"><p class="empty">No test iterations yet.</p></div>
+    </section>
+  </div>
+  <div class="grid2">
+    <section class="panel">
+      <h2>03 Output — app/public/generated/items.json</h2>
+      <div id="items"><p class="empty">No generated items yet.</p></div>
+    </section>
+    <section class="panel">
+      <h2>01 Input — learner diagnosis → spec</h2>
+      <div class="radar-wrap"><svg id="radar" width="260" height="240" viewBox="-130 -120 260 240"></svg><div class="spec" id="spec"></div></div>
+    </section>
+  </div>
+</main>
+<script>
+const qs = new URLSearchParams(location.search);
+const API = qs.get("api") || "";
+const POLL_MS = 1500;
+const LABELS = { "01": "Spec", "02": "Design", "03": "Build", "04": "Test / QA", "05": "Review", "06": "Deploy", "07": "Operate", "08": "Maintain" };
+const METRICS = [
+  ["positive_pass_rate", "Correct accent accepted"],
+  ["negative_reject_rate", "Wrong accents rejected"],
+  ["model_vs_kanjium_rate", "Model audio = Kanjium"],
+];
+let last = "", artifacts = {}, audio;
+
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const pct = x => `${Math.round((x ?? 0) * 100)}%`;
+
+async function getJSON(url) {
+  const r = await fetch(API + url, { cache: "no-store" });
+  if (!r.ok) throw new Error(r.status);
+  return r.json();
+}
+
+function renderStages(run) {
+  document.getElementById("pipeline").innerHTML = run.stages.map(s => {
+    const arts = (s.artifacts || []).map(a => {
+      const href = a.startsWith("app/public/generated/") ? a.replace("app/public/", "/") : `/runs/${run.run_id}/${a}`;
+      return `<a href="${API}${esc(href)}" target="_blank">${esc(a.split("/").filter(Boolean).pop())}</a>`;
+    }).join("");
+    return `<div class="stage s-${s.status}${s.id === "04" ? " s-star" : ""}">
+      <div class="id"><span>${s.id}</span><span class="badge">${esc(s.status.replace("_", " "))}</span></div>
+      <div class="label">${esc(LABELS[s.id] || s.label)}<small class="jp">${esc(s.name)}</small></div>
+      <div class="summary">${esc(s.summary || "")}</div>
+      <div class="arts">${arts}</div></div>`;
+  }).join("");
+}
+
+function renderMetrics(run, report) {
+  const s4 = run.stages.find(s => s.id === "04");
+  if (!s4.metrics) { document.getElementById("metrics").innerHTML = `<p class="empty">${esc(s4.summary || "Waiting for stage 04…")}</p>`; return; }
+  const crit = report?.criteria || {};
+  const m = s4.metrics;
+  const rows = METRICS.map(([k, label]) => {
+    const ok = m[k] >= (crit[k] ?? 0);
+    return `<div class="metric"><span>${label}</span>
+      <div class="bar ${ok ? "" : "bad"}"><i style="width:${pct(m[k])}"></i><em style="left:${pct(crit[k])}" title="pass line"></em></div>
+      <span class="v">${pct(m[k])}</span></div>`;
+  });
+  const probs = report?.consistency?.problems?.length ?? 0;
+  rows.push(`<div class="metric"><span>items.json vs Kanjium</span>
+    <div class="bar ${m.consistency_ok ? "" : "bad"}"><i style="width:${m.consistency_ok ? 100 : 100 - 100 * probs / Math.max(1, report?.items || 1)}%"></i></div>
+    <span class="v">${m.consistency_ok ? "OK" : probs + " issue" + (probs > 1 ? "s" : "")}</span></div>`);
+  rows.push(`<p class="empty mono" style="margin:12px 0 0">${esc(s4.summary || "")}${m.errors ? " · errors " + m.errors : ""}</p>`);
+  document.getElementById("metrics").innerHTML = rows.join("");
+}
+
+function renderIters(run) {
+  const its = run.iterations || [];
+  if (!its.length) { document.getElementById("iters").innerHTML = `<p class="empty">No test iterations yet.</p>`; return; }
+  document.getElementById("iters").innerHTML = its.map(it => `
+    <div class="iter ${it.result}"><div class="n">${it.n}</div><div class="t">
+      <b>04 ${it.result === "pass" ? "PASS" : "FAIL"}</b> <span class="empty mono">${esc(it.summary || "")}</span>
+      ${(it.detected || []).length ? `<ul>${it.detected.map(d => `<li>detected: ${esc(d)}</li>`).join("")}</ul>` : ""}
+      ${it.fix ? `<ul><li class="fix">fix: ${esc(it.fix)}</li></ul>` : ""}
+      ${(it.reverted || []).length ? `<ul><li>reverted source diff: ${esc(it.reverted.join(", "))}</li></ul>` : ""}
+    </div></div>`).join("");
+}
+
+function renderItems(items, display, report) {
+  if (!items?.length) return;
+  const bad = new Set([...(report?.consistency?.problems || []).map(p => p.item_id), ...(report?.model_vs_kanjium?.mismatches || []).map(p => p.item_id)]);
+  document.getElementById("items").innerHTML = `<table><thead><tr><th>Word</th><th>Reading</th><th>Accent</th><th>Type</th><th>Learner sees</th><th></th></tr></thead><tbody>${
+    items.map(it => {
+      const d = display?.[it.id] || {};
+      return `<tr class="${bad.has(it.id) ? "bad" : ""}"><td class="jp">${esc(it.surface)}</td><td class="jp">${esc(it.reading)}</td>
+        <td class="mono">${it.accent}</td><td class="jp">${esc(it.type)}</td><td class="bracket">${esc(d.bracket || "")}</td>
+        <td>${d.audio ? `<button class="play" data-src="${esc(API + "/" + d.audio)}">▶</button>` : ""}</td></tr>`;
+    }).join("")}</tbody></table>`;
+}
+
+function renderRadar(radar, spec) {
+  if (!radar?.axes) return;
+  const R = 90, n = radar.axes.length;
+  const pt = (i, r) => { const a = -Math.PI / 2 + 2 * Math.PI * i / n; return [r * Math.cos(a), r * Math.sin(a)]; };
+  let g = "";
+  for (const f of [0.25, 0.5, 0.75, 1]) g += `<polygon points="${radar.axes.map((_, i) => pt(i, R * f).join(",")).join(" ")}" fill="none" stroke="#2c3240"/>`;
+  radar.axes.forEach((ax, i) => {
+    const [x, y] = pt(i, R); const [lx, ly] = pt(i, R + 16);
+    const weak = ax.id === radar.weakest?.id;
+    g += `<line x1="0" y1="0" x2="${x}" y2="${y}" stroke="#2c3240"/>`;
+    g += `<text x="${lx}" y="${ly + 4}" text-anchor="middle" font-size="13" font-family="Noto Sans JP" fill="${weak ? "#ffc53d" : "#c8ccd8"}" font-weight="${weak ? 700 : 400}">${esc(ax.label)}</text>`;
+  });
+  g += `<polygon points="${radar.axes.map((ax, i) => pt(i, R * (ax.score ?? 0)).join(",")).join(" ")}" fill="#6ea8fe44" stroke="#6ea8fe" stroke-width="2"/>`;
+  document.getElementById("radar").innerHTML = g;
+  if (spec) document.getElementById("spec").innerHTML = `
+    <p>Weakest pattern: <span class="pill jp">${esc(spec.target.label)}</span> score <b class="mono">${spec.target.score}</b></p>
+    <p>${esc(spec.summary)}</p><p><b>Policy:</b> ${esc(spec.practice_policy)}</p>
+    <p class="empty">input: ${esc(spec.input)} · written by ${esc(spec.written_by)}</p>`;
+}
+
+async function tick() {
+  let run;
+  try { run = await getJSON("/api/factory/run"); } catch { return; }
+  const key = JSON.stringify(run);
+  document.getElementById("start").disabled = run.status === "running";
+  if (key === last) return;
+  last = key;
+  document.getElementById("run-id").textContent = run.run_id;
+  document.getElementById("learner").textContent = run.learner;
+  document.getElementById("engine").textContent = run.engine || "–";
+  document.getElementById("status").textContent = run.status;
+  renderStages(run);
+  renderIters(run);
+  const get = async f => { try { return await getJSON(`/runs/${run.run_id}/${f}`); } catch { return null; } };
+  const [report, radar, spec] = await Promise.all([get("test_report.json"), get("radar.json"), get("spec.json")]);
+  renderMetrics(run, report);
+  renderRadar(radar, spec);
+  try {
+    const [items, display] = await Promise.all([getJSON("/generated/items.json"), getJSON("/generated/display.json")]);
+    renderItems(items, display, report);
+  } catch {}
+}
+
+document.addEventListener("click", e => {
+  const b = e.target.closest(".play");
+  if (!b) return;
+  audio?.pause();
+  audio = new Audio(b.dataset.src + "?t=" + Date.now());
+  audio.play();
+});
+document.getElementById("start").addEventListener("click", async () => {
+  document.getElementById("start").disabled = true;
+  await fetch(API + "/api/factory/start" + (qs.get("llm") === "1" ? "?llm=1" : ""), { method: "POST" });
+});
+tick();
+setInterval(tick, POLL_MS);
+</script>
+</body>
+</html>

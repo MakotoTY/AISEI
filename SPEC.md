@@ -9,7 +9,23 @@ This document is the implementation spec handed directly to Claude Code. It is a
 
 The factory takes a spec describing "what the learner needs" and builds a teacher app for that person. Diagnosis is not a required entry point of the factory; it is one example application. Today's demo takes up pitch accent: the produced app diagnoses the learner's recordings and outputs a radar chart, that result becomes the spec, and the factory generates (or updates) a pronunciation trainer (web app) dedicated to the learner's weak point. Today's implementation example is Japanese (Tokyo-style accent), and we do not claim support for all languages. Other languages fit the Global / Specific structure and can be added later as skills. Before publishing, the factory tests not "whether the code runs" but "whether the pronunciation judgment is correct", using model audio (VOICEVOX) and speech analysis (pydomino + parselmouth). The judgment knowledge is plugged in as an Agent Skill (`skills/ja-pitch-accent/`).
 
-Mapping to the theme (Luma): "Build a Software Factory with AI agents" = `factory/`; "A product aligned with YC RFS" = the generated AISEI app (an AI teacher, owning your own data, with domain expertise).
+Mapping to the theme (Luma): "Build a Software Factory with AI agents" = `factory/`; "A product aligned with YC RFS" = the generated AISEI app (an AI teacher, owning your own data, with domain expertise; it runs fully local, so it also fits "Own Your Own Intelligence" and "AI for Air-Gapped Environments").
+
+### What "Software Factory" means here
+
+The hackathon theme: "Build an AI agent-powered Software Factory ... automate or reinvent one or more stages of the software development lifecycle." The working definition we follow is StrongDM's (Feb 2026): "non-interactive development where specs + scenarios drive agents that write code, run harnesses, and converge without human review." Humans stop building the product and instead build and watch the system that builds it.
+
+How AISEI maps to it:
+
+| Software Factory | AISEI |
+|---|---|
+| Spec drives the run | The learner's diagnosis (radar) becomes `spec.json` (01); no human in the loop from 01 to 06 |
+| Agents write the product | 03: a Claude agent proposes the learner's practice content (minimal pairs, accent numbers, tips); deterministic code assembles it into the app with model audio |
+| Scenarios / holdout instead of human review | 04: the Kanjium dictionary and acoustic judging of VOICEVOX audio. The agent never sees them, and no LLM decides pass/fail |
+| Converge without human review | Fix loop: the agent gets `test_report.json`, uses the skill's `lookup` to correct itself, and 04 re-runs until green (at most 3 times) |
+| Humans build the system | The Japanese teacher (Yudai) writes the skill (`SKILL.md`, `judge_params.json`), not individual apps |
+
+Why this domain suits a factory: pitch-accent errors cannot be reviewed by an ordinary developer (or by an LLM; LLMs often get accent numbers wrong). So the teacher's ear is encoded in the harness, and human review is replaced by verification.
 
 ### Mapping to the diagram (two-layer knowledge structure)
 
@@ -69,9 +85,9 @@ Mapping to the theme (Luma): "Build a Software Factory with AI agents" = `factor
 ```
 
 Principles:
-- The base (`app/template`, `server/`, `senseicore/`) is built by hand. The only things the factory (03) rebuilds each time are `app/public/generated/` and the settings.
+- The base (`app/template`, `server/`, `senseicore/`) is built by hand. What the factory (03) writes each run is the learner-specific product: `app/public/generated/` (content proposed by the agent, then verified) and the settings.
 - The runtime is Python (`uv`) + Node. VOICEVOX ENGINE is a separate process (§4.4).
-- LLM calls use `claude-agent-sdk` (confirmed on PyPI, v0.2.190, provides `query()` and `ClaudeAgentOptions`) or a `claude -p` subprocess. Contain this in `factory/llm.py` so either works. Requires an API key or a Claude Code login (to verify). With `--no-llm`, every stage must pass using the fixed outputs in `factory/fixtures/` (insurance for demo day).
+- LLM calls use `claude-agent-sdk` (confirmed on PyPI, v0.2.190, provides `query()` and `ClaudeAgentOptions`) or a `claude -p` subprocess. Contain this in `factory/llm.py` so either works. Requires an API key or a Claude Code login (to verify). With `--no-llm`, every stage must pass using the fixed outputs in `factory/fixtures/` (insurance for demo day). For 03 and the fix loop these fixtures are recordings of a real agent run (including its real mistakes), not hand-written answers.
 
 ---
 
@@ -131,7 +147,7 @@ metadata:
 
 - LLMs (writing the spec as prose in 01, design in 02, the fix agent) read `SKILL.md` and use its knowledge. Whether to use a skill is up to the LLM.
 - We want stage 04 testing to run the same procedure every time, so factory code calls the scripts directly. No LLM in the loop.
-- Never make an LLM recall accent numbers. Always look them up from Kanjium with `lookup.py`. Accent numbers appearing in LLM-written text are checked against the dictionary in 05 (if time allows).
+- Published data never takes an accent number from an LLM's memory. LLM output is treated as an untrusted proposal: 04 checks every number against Kanjium (`lookup.py`) and against the acoustics, and the fix loop has the agent correct itself with `lookup.py`. Only numbers that pass 04 ship. Accent numbers appearing in LLM-written prose are checked in 05 (if time allows).
 
 ### 2.5 Future extensions (added with the same conventions; not implemented today, and we do not claim they are supported)
 
@@ -322,7 +338,9 @@ Rules (word mora count n, total with the 1-mora particle N = n + 1, nucleus a):
  "phonemes": ["pau","h","a","sh","i","g","a","pau"], "sample_rate": 24000}
 ```
 
-- When `engine` is unreachable: `{"ok": false, "error": {"code": "engine_unreachable"}}`.
+- When `engine` is unreachable: `{"ok": false, "error": {"code": "engine_unreachable"}}`. The factory then falls back to `engine: "synth"` (one pitch tone per mora; offline tests only) and records it in `run.json`.
+- `pitch` (default `"template"`): VOICEVOX's natural prosody barely marks the dictionary accent (measured on 0.26.2: the odaka fall onto the particle is about 1 semitone and the peak lands one mora late; only 5 of 18 clips judged correctly). So `render.py` sets each mora's pitch from the H/L pattern (±0.1 ln Hz around the phrase mean), a clear teacher-style contour. `"natural"` keeps VOICEVOX's own prosody.
+- The engine can be the VOICEVOX app, its bundled headless engine (`VOICEVOX.app/Contents/Resources/vv-engine/run --cpu_num_threads 2`), or Docker; the factory only needs `VOICEVOX_URL` (default `http://127.0.0.1:50021`). Docker is not required.
 - Audio for all words is produced once in 03 and placed in `app/public/generated/audio/`. VOICEVOX is not needed at app runtime (it can still play back even if the engine fails on demo day).
 - The output sample rate is VOICEVOX's default (presumably 24kHz; to verify). `audio.py` converts to 16kHz.
 
@@ -381,7 +399,7 @@ Rules (word mora count n, total with the 1-mora particle N = n + 1, nucleus a):
 {"drop_threshold_st": 2.0, "pitch_floor_hz": 75, "pitch_ceiling_hz": 600,
  "core_window_ratio": 0.6, "min_voiced_moras_ratio": 0.7}
 ```
-Initial values are provisional. Tune them with real measurements (to verify). The demo must show the "04 fails once and gets fixed" flow. Deliberately mix one accent number or model audio that does not match Kanjium into the generated output (`items.json` or model audio), and show the deterministic test detecting it, the fix, and the re-test passing. Merely having an LLM decide "there is no problem" is not acceptable.
+Measured values (VOICEVOX template-pitch audio, 42 clips, 39 correct): `drop_threshold_st` 2.0, `core_window_ratio` 0.6, plus `core_window_center` 0.65 (where in the vowel F0 is measured; later than the centre catches the fall after the nucleus). Known misses: vowel-initial atamadaka (今, 命) and センセイ 3. `no_align: true` forces the uniform split (used for synth tones). The demo must show the "04 fails once and gets fixed" flow. Deliberately mix one accent number or model audio that does not match Kanjium into the generated output (`items.json` or model audio), and show the deterministic test detecting it, the fix, and the re-test passing. Merely having an LLM decide "there is no problem" is not acceptable.
 
 **Converting microphone recordings**: the browser's MediaRecorder often returns webm (opus). Convert on the server with `ffmpeg -i in.webm -ar 16000 -ac 1 out.wav` (the research Linux environment had ffmpeg; on Mac, `brew install ffmpeg`; to verify). If ffmpeg is unavailable, encode to WAV in the front end before sending.
 
@@ -429,10 +447,10 @@ Run: `python -m factory.run --learner shin [--no-llm] [--from 03]`. Each stage i
 | Stage | Today | Implementation |
 |---|---|---|
 | 01 Spec / requirements | **Doing today** | ① Receive a spec of "what the learner needs". In today's example application, the input is the diagnosis result (radar JSON, each skill's `diagnose` output) produced by the produced app (the first time, the base template's diagnosis screen is fine). ② Pick the weakest axis, and the LLM writes `spec.json` (target pattern, policy for the minimal pairs used in practice, pass criteria). Default pass criteria are in the table under "Stage 04 testing / QA details" below. Without an LLM (`--no-llm`), a fixed template. |
-| 02 Design | **Doing today** | The LLM (planning) reads the list of `SKILL.md` descriptions and chooses which skills to use. Question words are chosen from the `lookup.py minimal_pairs` candidates, picking groups that include the weakest pattern in `spec.json`, and written to `plan.json` (`items`, `carrier`, `speaker`, `thresholds`). Guard: words, readings, and accents returned by the LLM are checked against `lookup.py entry`, and mismatches are discarded. |
-| 03 Code generation | **Doing today** | A deterministic script. For each word in `plan.json`, run `display.py` → `render.py` (positive-example audio) and output `app/public/generated/items.json` and `audio/*.wav`. Also outputs the settings (learner name, credit wording). No LLM (optional: have the LLM write a short "listening tip" for each group; if an accent number appears in the output, check it against the dictionary and discard it if it differs). |
+| 02 Design | **Doing today** | The LLM (planning) reads the list of `SKILL.md` descriptions and chooses which skills to use, and writes `plan.json`: target pattern from `spec.json`, number of pairs, `carrier`, `speaker`, engine. |
+| 03 Code generation | **Doing today (agent)** | ① The build agent (Claude) gets `spec.json`, `plan.json` and `SKILL.md`, but not the dictionary or the tests, and proposes `proposal.json`: minimal-pair groups for the weak pattern, each word with `surface`, `reading`, `accent`, and a short learner tip (Japanese). ② Deterministic assembly: `display.py` → `render.py` (VOICEVOX audio from the agent's accent) → `app/public/generated/items.json`, `display.json`, `settings.json`, `audio/*.wav`. A wrong accent from the agent therefore becomes wrong data and wrong model audio, which is what 04 must catch. |
 | 04 Testing / QA | **Doing today (this is the selling point)** | See below. |
-| Fix → re-test | **Doing today (required for the demo)** | If 04 fails, pass `test_report.json` to the fix agent (Claude). For threshold tuning, the only file it may touch is `skills/ja-pitch-accent/data/judge_params.json` (the factory reverts any other source diff). In the demo, deliberately mix one wrong accent into the generated output, and show 04 detecting it → fixing the item's number or model audio → the re-test passing. The target of this planted fix is generated data, not limited to `judge_params.json`. At most 3 times. Record each in `iterations`. |
+| Fix → re-test | **Doing today (required for the demo)** | If 04 fails, the failing cases from `test_report.json` go back to the build agent, which may now call the skill's `lookup.py` and must return a corrected `proposal.json`; 03's assembly and 04 re-run. It may also drop a word (SPEC allows dropping words whose model audio drifts). In source, the only file it may touch is `skills/ja-pitch-accent/data/judge_params.json` (the factory reverts any other source diff). At most 3 times. Record each in `iterations` (`detected`, `fix`, `reverted`). Without an LLM, a deterministic fixer (rewrite from Kanjium, re-render, or drop) stands in. |
 | 05 Review / security | **Display only** (minimal real checks if time allows) | Shown as a stage on the screen. If time allows, 3 deterministic checks: the `ATTRIBUTION.md` wording appears on `app/`'s credits screen / the VOICEVOX credit string is present / there is no network call sending recordings externally (no fetch to external URLs in the code). |
 | 06 Deploy | **Doing today** | `npm run build` (`app/`) → FastAPI serves `app/dist` (`uvicorn server.main:app --port 8000`). Write the URL to `run.json`. If public exposure is needed, use Cloudflare Tunnel or similar (to verify; even without publishing, the demo works on a device on the same network or on the PC screen). A static-only host (GitHub Pages, etc.) cannot run the scoring API, so it is not an option. |
 | 07 Operations / monitoring | **Display only** (recording if time allows) | The app saves attempt results to `server/data/attempts/<learner>.jsonl` (kept on the learner's side, not sent out). Shown as a stage on the screen. |
@@ -447,7 +465,7 @@ Target: every word in `plan.json` (about 10–15 words). All call `skills/ja-pit
 3. Model-audio drift detection: run `judge.py` on the actual model wav produced in 03 and check that `estimated_accent` matches the Kanjium value. Words that do not match go into `mismatches` (VOICEVOX's reading drifts from the dictionary, or the judge's thresholds are off).
 4. Schema / consistency check of the generated output: every word in `items.json` exists in Kanjium, its accent number matches the dictionary, it has a minimal-pair partner with the same reading and a different accent, and no required field is missing. A single failure fails the check.
 
-Required for the demo: mix one wrong accent into the generated output so that 3 or 4 above fails. Show detection → fix → re-test going green on the `/factory` screen.
+Required for the demo: show detection → fix → re-test going green on the `/factory` screen. The failure should be a real one made by the build agent (an accent number recalled wrongly), captured in `factory/fixtures/llm/` for `--no-llm` replays. If a live agent run happens to make no mistake, `--fault` plants one wrong accent instead (marked as `demo_fault` in `run.json`, and said so in the video).
 
 Example pass criteria (written in `spec.json`; tune depending on the environment, to verify):
 
@@ -529,7 +547,7 @@ app/src/
 
 ## 9. Notes for Claude Code (transcribed into `CLAUDE.md`)
 
-- Never write accent numbers from your own knowledge. Always use the result of `lookup.py`.
+- Never write accent numbers from your own knowledge into code or data. Ship only numbers verified by `lookup.py`. The factory's build agent may propose numbers, but only as untested proposals that 04 checks.
 - Do not break the §2.3 conventions for the I/O of `skills/*/scripts/`.
 - In the fix loop, only `judge_params.json` may be touched.
 - Do not write code that sends recordings to an external network.
@@ -570,17 +588,17 @@ Priorities: 04 works (including detect → fix → re-test) > the `/factory` scr
 - pydomino: the original is MIT and requires CMake to install. `pydomino-prebuilt` (PyPI) bundles wheels and the model for Linux/Windows/macOS. Installation and API behavior confirmed in the research Linux environment (Python 3.13) with dummy audio.
 - parselmouth: 0.4.7 installs, and wav loading → 16kHz mono → pydomino input, plus F0 extraction, work (with a synthetic tone).
 - Voice character terms of use: the credit 「VOICEVOX:キャラクター名」 is required.
-- Claude Code: project skills live at `.claude/skills/<name>/SKILL.md`. Symlinks to skill folders work (official docs). `claude-agent-sdk` is on PyPI.
+- Claude Code: project skills live at `.claude/skills/<name>/SKILL.md`. Symlinks to skill folders work (official docs; confirmed on macOS: Claude Code lists `ja-pitch-accent`). `claude-agent-sdk` is on PyPI.
+- VOICEVOX 0.26.3 app on an Apple Silicon Mac: the bundled engine (0.26.2) runs headless on port 50021; speaker 3 = ずんだもん ノーマル; output is 24 kHz. Running it next to many parallel judge processes exhausted memory on a 16 GB Mac, so the factory runs 2 skill processes at a time (`AISEI_WORKERS`).
+- `pydomino-prebuilt` + `praat-parselmouth` work on macOS arm64 (Python 3.12). pydomino prints its model path to stdout, so `judge.py` redirects it to keep the JSON contract.
 
 ### To verify
-1. VOICEVOX ENGINE behavior on real hardware (the `/accent_phrases` and `/synthesis` responses, the output sample rate, whether audio made heiban via "`'` at the end of the phrase" actually sounds heiban). Untested because research was done in an environment without Docker.
-2. Whether the VOICEVOX Docker image runs on an Apple Silicon Mac. If not, use the app version.
-3. Installing `pydomino-prebuilt` on macOS arm64, and its alignment accuracy on real speech.
-4. `judge` thresholds (`drop_threshold_st`, etc.). Decided by real measurement. Judgments may vary with voice quality and microphone.
-5. The `speaker` ID of the VOICEVOX character we use (check with `GET /speakers`).
-6. The attribution wording required for EDRDG-derived data, and how CC BY-SA applies to derivative files.
-7. How SKILL.md's custom `metadata` keys are handled, and whether the `.claude/skills` symlink is read (possible per the docs).
-8. Authentication for `claude-agent-sdk` / `claude -p` (API key or login), and the SDK setting to load project skills.
-9. Whether Shin's environment has ffmpeg (if not, convert to WAV in the front end).
-10. Variation in dictionary values (秋, 空き, etc.). Yudai, as a Japanese-language teacher, decides the question words by ear.
-11. How to expose publicly (Tunnel, etc.), and how to submit to the hackathon (where the form is).
+1. Judging accuracy on human recordings (thresholds were measured on VOICEVOX audio only). Judgments may vary with voice quality and microphone.
+2. VOICEVOX on Windows (Shin's environment).
+3. pydomino alignment accuracy on real learner speech.
+4. The attribution wording required for EDRDG-derived data, and how CC BY-SA applies to derivative files.
+5. How SKILL.md's custom `metadata` keys are handled, and whether the `.claude/skills` symlink is read (possible per the docs).
+6. Authentication for `claude-agent-sdk` / `claude -p` (API key or login), and the SDK setting to load project skills.
+7. Whether Shin's environment has ffmpeg (if not, convert to WAV in the front end).
+8. Variation in dictionary values (秋, 空き, etc.). Yudai, as a Japanese-language teacher, decides the question words by ear.
+9. How to expose publicly (Tunnel, etc.), and how to submit to the hackathon (where the form is).
