@@ -37,8 +37,9 @@ def call(name: str, prompt: str, ctx: dict, tools: list[str] | None = None, time
         if rec is None:
             raise AgentUnavailable(name)
         return {**rec, "source": "recording"}
-    cmd = ["claude", "-p", "--no-session-persistence", "--output-format", "json",
-           *(tools if tools is not None else ["--tools", ""]), prompt]
+    # prompt first: --tools / --allowedTools take a variable number of values
+    cmd = ["claude", "-p", prompt, "--no-session-persistence", "--output-format", "json",
+           *(tools if tools is not None else ["--tools", ""])]
     p = subprocess.run(cmd, capture_output=True, timeout=timeout, cwd=ROOT)
     try:
         envelope = json.loads(p.stdout.decode("utf-8"))

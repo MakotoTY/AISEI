@@ -11,10 +11,11 @@ from __future__ import annotations
 from pathlib import Path
 
 from . import agent
-from .common import GENERATED, ROOT, SKILLS, read_json, skill
+from .common import FIXTURES, GENERATED, ROOT, SKILLS, read_json, skill
 from .stages.s03_build import assemble, build_item, items_from_proposal, write_items
 
 ALLOWED = SKILLS / "ja-pitch-accent" / "data" / "judge_params.json"
+RECORDINGS = FIXTURES / "llm"  # agent recordings are data, not source
 WATCH = ("skills", "factory", "senseicore", "server")
 
 
@@ -22,7 +23,8 @@ def snapshot() -> dict[Path, bytes]:
     snap = {}
     for top in WATCH:
         for p in (ROOT / top).rglob("*"):
-            if p.is_file() and "runs" not in p.parts and "__pycache__" not in p.parts:
+            if (p.is_file() and "runs" not in p.parts and "__pycache__" not in p.parts
+                    and not p.is_relative_to(RECORDINGS)):
                 snap[p] = p.read_bytes()
     return snap
 
@@ -69,6 +71,7 @@ def drop_drifting(report: dict) -> list[str]:
     """Data matches Kanjium but the model audio does not: drop the word (SPEC §5 allows this),
     and drop partners left without a minimal pair."""
     bad = {m["item_id"] for m in report["model_vs_kanjium"]["mismatches"]}
+    bad |= {p["item_id"] for p in report["consistency"]["problems"] if p["check"] == "in_kanjium"}
     if not bad:
         return []
     items = read_json(GENERATED / "items.json")
@@ -76,7 +79,7 @@ def drop_drifting(report: dict) -> list[str]:
     keep = [it for it in items if it["id"] not in bad]
     lonely = {it["id"] for it in keep
               if not any(o["reading"] == it["reading"] and o["accent"] != it["accent"] for o in keep)}
-    notes = [f"dropped {it['surface']} ({it['id']}): VOICEVOX audio drifts from Kanjium" for it in items
+    notes = [f"dropped {it['surface']} ({it['id']}): not verifiable against Kanjium or its audio" for it in items
              if it["id"] in bad]
     notes += [f"dropped {it['surface']} ({it['id']}): no minimal-pair partner left" for it in keep
               if it["id"] in lonely]
