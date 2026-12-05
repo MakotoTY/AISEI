@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
 
-from ..common import GENERATED, SkillCallError, read_json, skill, write_json
+from ..common import WORKERS, GENERATED, SkillCallError, read_json, skill, write_json
 
 REQUIRED = ("id", "surface", "reading", "accent", "moras", "type")
 
@@ -84,7 +84,7 @@ def run(ctx: dict) -> dict:
             return case, None, str(e)
 
     progress(f"Rendering and judging {len(cases)} clips")
-    with ThreadPoolExecutor(6) as ex:
+    with ThreadPoolExecutor(WORKERS) as ex:
         results = list(ex.map(one, cases))
 
     pos = {"n": 0, "ok": 0}

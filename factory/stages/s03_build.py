@@ -4,7 +4,7 @@ from __future__ import annotations
 import shutil
 from concurrent.futures import ThreadPoolExecutor
 
-from ..common import GENERATED, now, skill, write_json
+from ..common import WORKERS, GENERATED, now, skill, write_json
 
 ITEM_KEYS = ("id", "surface", "reading", "accent", "moras", "type")  # Item contract (SPEC §4.0)
 SPEAKER_CREDIT = {3: "VOICEVOX:ずんだもん", 1: "VOICEVOX:ずんだもん", 2: "VOICEVOX:四国めたん"}
@@ -40,7 +40,7 @@ def run(ctx: dict) -> dict:
     fault = plant_fault(items, ctx["spec"]["target"]["label"]) if ctx.get("fault") else None
     if (GENERATED / "audio").exists():
         shutil.rmtree(GENERATED / "audio")
-    with ThreadPoolExecutor(6) as ex:
+    with ThreadPoolExecutor(WORKERS) as ex:
         built = list(ex.map(lambda it: build_item(it, plan["carrier"], ctx), items))
     write_items(items, {i["id"]: d for i, (_, d) in zip(items, built)})
     credit = SPEAKER_CREDIT.get(ctx["speaker"], "VOICEVOX")

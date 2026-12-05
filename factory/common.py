@@ -16,6 +16,8 @@ FIXTURES = FACTORY / "fixtures"
 SKILLS = ROOT / "skills"
 GENERATED = ROOT / "app" / "public" / "generated"
 SKILL = "ja-pitch-accent"
+# concurrent skill subprocesses; each judge loads parselmouth + pydomino, so keep this low on 16 GB machines
+WORKERS = int(os.environ.get("AISEI_WORKERS", "2"))
 
 STAGES = [
     ("01", "仕様", "Spec"),
