@@ -1,3 +1,7 @@
 * text=auto eol=lf
 *.wav binary
 *.png binary
+
+# pinned source tables and their outputs keep their exact bytes (SHA-256 pins)
+skills/*/data/raw/** -text
+skills/ja-kanji/data/kanji_levels.csv -text
