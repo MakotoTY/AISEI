@@ -1,0 +1,8 @@
+{
+  "name": "ja-kanji-levels-extract",
+  "private": true,
+  "description": "PDF table extraction for the kanji level pipeline (pdf.js pinned for byte-identical output)",
+  "dependencies": {
+    "pdfjs-dist": "3.11.174"
+  }
+}

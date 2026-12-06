@@ -1,6 +1,6 @@
 # AISEI
 
-c0mpiled-15 (submission at 20:30 JST: a 90-second selfie demo video + GitHub URL). `SPEC.md` is the source of truth for implementation details (if it is not in the repository yet, the shared document is). This file holds today's working agreements for implementation.
+Built at c0mpiled-15 (2026-12-05). The hackathon is over; `SPEC.md` describes the submitted v1. The direction from here is `docs/SPEC-v2.md` (a factory that composes apps from skills: Factory / Skills / App layers). This file holds the working agreements for implementation.
 
 ## Project
 
@@ -8,7 +8,7 @@ AISEI (AI + Sensei, pronounced the same as "I say") is a Software Factory that b
 
 ## Repository layout and ownership
 
-The GitHub repository (https://github.com/MakotoTY/AISEI, `main`) currently contains only `README.md`. The layout below is what we are about to build (SPEC §1). The front end can be Vue or React (`npm create vue@latest` or `npm create vite@latest`).
+The GitHub repository is https://github.com/MakotoTY/AISEI (`main`). The layout below is v1 (SPEC §1); v2's target layout is in `docs/SPEC-v2.md` §1. The front end is Vue 3 + Vite.
 
 ```
 <repo>/
@@ -21,12 +21,9 @@ The GitHub repository (https://github.com/MakotoTY/AISEI, `main`) currently cont
 └── app/                      # base template + public/generated/
 ```
 
-| Owner | Environment | Owns |
-|---|---|---|
-| Yudai (GitHub: silloi) | Mac, factory side | `factory/`, `skills/`, the app's `/factory` screen |
-| Shin (GitHub: MakotoTY) | Windows, app side | `senseicore/`, `server/`, `app/` (except the `/factory` screen) |
+During the hackathon Yudai (GitHub: silloi) owned `factory/` and `skills/`, and Shin (GitHub: MakotoTY, the repository owner) owned `senseicore/`, `server/` and `app/`. Since 2026-12-06 Yudai develops alone, and every folder may be changed. The shared contracts below still describe v1; change them deliberately (v2 replaces several of them).
 
-Do not edit the other person's folders without asking. Agree first before changing the shared contracts below.
+Data sources: each skill declares its sources in `skills/<skill>/sources.json`. `python -m factory.sources` reports overdue updates (the EDRDG licence requires KANJIDIC2/JMdict to be refreshed regularly) and broken pins. XML ingests need a Python with `pyexpat` (`.venv/bin/python`; Homebrew 3.14/3.15 on this Mac lacks it).
 
 ## Shared contracts (use the shapes from SPEC as-is)
 

@@ -1,0 +1,52 @@
+{
+  "generated": "2026-12-06",
+  "sources": {
+    "joyo_2010": {
+      "kind": "fixed",
+      "sha256_no_bom": "9698db7b7af8e20abc26f9b8cc3df779ebf642aed59e54c2b2754bc84c0dbd12",
+      "matches_pin": true
+    },
+    "mext_onkun_2017": {
+      "kind": "fixed",
+      "sha256_no_bom": "371247fa0a8d9266d2cc66fa9e4f86ad764811cc875a029878fd0a1bf44a84a7",
+      "matches_pin": true
+    },
+    "bunka_freq_v1_3": {
+      "kind": "fixed",
+      "sha256_no_bom": "4841d2d4e9eecd86651cd7f496243f1b0759088b02506dcb8418c42d87cba11b",
+      "matches_pin": true
+    },
+    "hyogai_2000": {
+      "kind": "fixed",
+      "sha256_no_bom": "f895226733578ea62a845fb0e25f2b9ec334fa5200643fe1ff39a87ef6fa7b8d",
+      "matches_pin": true
+    },
+    "kanjidic2": {
+      "kind": "living",
+      "fetched": "2026-12-06",
+      "version": "2026-12-06",
+      "sha256": "84ac96f2a1c15eb9e248d1aac2a0592b92d3ee4efd2a56d3e6ea110c8260763f"
+    },
+    "jmdict": {
+      "kind": "living",
+      "fetched": "2026-12-06",
+      "version": "2026-12-06",
+      "sha256": "3d0acf5f2954bbf368f32c5895b2e052d505ff4dc169130e924f869506849e18"
+    },
+    "jmnedict": {
+      "kind": "living",
+      "fetched": "2026-12-06",
+      "version": "2026-12-06",
+      "sha256": "ceeddb3f746e51390a64dc5ae6224b7491db97e25b9b4d7a49d10ed17dda98ed"
+    }
+  },
+  "build_ok": true,
+  "levels": {
+    "N5": 103,
+    "N4": 181,
+    "N3": 350,
+    "N2": 550,
+    "N1": 1252
+  },
+  "with_sub": 405
+}

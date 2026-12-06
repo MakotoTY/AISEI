@@ -1,0 +1,71 @@
+{
+  "params": {
+    "raw": "/Users/yudda/workspace/AISEI/skills/ja-kanji/data/raw",
+    "work": "/Users/yudda/workspace/AISEI/skills/ja-kanji/.cache/work",
+    "out": "/Users/yudda/workspace/AISEI/skills/ja-kanji/data",
+    "n3_size": 350,
+    "n2_size": 550,
+    "sub_min_votes": 2,
+    "extra_top_k": 300,
+    "name_threshold": 0.8
+  },
+  "checks": [
+    {
+      "check": "常用漢字表: 2,136字",
+      "ok": true,
+      "detail": 2136
+    },
+    {
+      "check": "常用漢字表: 音訓4,388",
+      "ok": true,
+      "detail": 4388
+    },
+    {
+      "check": "割り振り表: 2,136字",
+      "ok": true,
+      "detail": 2136
+    },
+    {
+      "check": "割り振り表: 学年別字数 80/160/200/202/193/191",
+      "ok": true,
+      "detail": [
+        80,
+        160,
+        200,
+        202,
+        193,
+        191
+      ]
+    },
+    {
+      "check": "割り振り表: 音訓4,388",
+      "ok": true,
+      "detail": 4388
+    },
+    {
+      "check": "表外漢字字体表: 1,022字",
+      "ok": true,
+      "detail": 1022
+    },
+    {
+      "check": "表外漢字字体表: 2010年に常用漢字へ154字",
+      "ok": true,
+      "detail": 154
+    },
+    {
+      "check": "頻度表: 常用漢字のうち2,134字以上が載っている",
+      "ok": true,
+      "detail": 2134
+    }
+  ],
+  "levels": {
+    "N5": 103,
+    "N4": 181,
+    "N3": 350,
+    "N2": 550,
+    "N1": 1252
+  },
+  "with_sub": 405,
+  "extra_non_joyo": 300,
+  "all_checks_ok": true
+}

@@ -1,0 +1,19 @@
+{
+  "skill": "ja-vocab",
+  "refresh": "python3 skills/ja-vocab/scripts/ingest_jmdict.py --refresh",
+  "outputs": ["skills/ja-vocab/data/jmdict.jsonl", "skills/ja-vocab/data/jmdict.meta.json"],
+  "sources": [
+    {
+      "id": "jmdict",
+      "title": "JMdict (multilingual)",
+      "publisher": "Electronic Dictionary Research and Development Group (EDRDG)",
+      "url": "https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project",
+      "file": "https://www.edrdg.org/pub/Nihongo/JMdict.gz",
+      "license": "CC-BY-SA-4.0",
+      "license_url": "https://www.edrdg.org/edrdg/licence.html",
+      "attribution": "This publication has included material from the JMdict (EDICT, etc.) dictionary files in accordance with the licence provisions of the Electronic Dictionaries Research Group. See https://www.edrdg.org/",
+      "kind": "living",
+      "update_obligation": {"by": "EDRDG licence", "max_age_days": 30}
+    }
+  ]
+}

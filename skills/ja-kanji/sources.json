@@ -1,0 +1,95 @@
+{
+  "skill": "ja-kanji",
+  "refresh": "python3 skills/ja-kanji/scripts/levels/refresh.py",
+  "outputs": ["skills/ja-kanji/data/kanji_levels.csv", "skills/ja-kanji/data/build_report.json"],
+  "sources": [
+    {
+      "id": "joyo_2010",
+      "title": "常用漢字表（平成22年内閣告示第2号）",
+      "publisher": "文化庁（内閣告示）",
+      "url": "https://www.bunka.go.jp/kokugo_nihongo/sisaku/joho/joho/kijun/naikaku/kanji/index.html",
+      "file": "https://www.bunka.go.jp/kokugo_nihongo/sisaku/joho/joho/kijun/naikaku/pdf/joyokanjihyo_20101130.pdf",
+      "license": "告示 (not copyrighted, Copyright Act art. 13)",
+      "attribution": "常用漢字表（平成22年内閣告示第2号）",
+      "kind": "fixed",
+      "raw": "skills/ja-kanji/data/raw/joyo_2010.csv",
+      "extract": "pdf:joyo_2010",
+      "sha256_no_bom": "9698db7b7af8e20abc26f9b8cc3df779ebf642aed59e54c2b2754bc84c0dbd12"
+    },
+    {
+      "id": "mext_onkun_2017",
+      "title": "音訓の小・中・高等学校段階別割り振り表（平成29年3月）",
+      "publisher": "文部科学省",
+      "url": "https://www.mext.go.jp/a_menu/shotou/new-cs/1385768.htm",
+      "file": "https://www.mext.go.jp/a_menu/shotou/new-cs/__icsFiles/afieldfile/2017/05/15/1385768.pdf",
+      "license": "PDL-1.0",
+      "attribution": "文部科学省「音訓の小・中・高等学校段階別割り振り表」（平成29年3月）を加工して作成",
+      "kind": "fixed",
+      "raw": "skills/ja-kanji/data/raw/mext_onkun_2017.csv",
+      "extract": "pdf:mext_onkun_2017",
+      "sha256_no_bom": "371247fa0a8d9266d2cc66fa9e4f86ad764811cc875a029878fd0a1bf44a84a7"
+    },
+    {
+      "id": "bunka_freq_v1_3",
+      "title": "漢字出現頻度表 順位対照表（Ver.1.3）",
+      "publisher": "文化庁国語課（日本語教育の標準に関するワーキンググループ 第4回 資料8）",
+      "url": "https://www.bunka.go.jp/seisaku/bunkashingikai/kokugo/nihongokyoiku_hyojun_wg/04/91934501.html",
+      "file": "https://www.bunka.go.jp/seisaku/bunkashingikai/kokugo/nihongokyoiku_hyojun_wg/04/pdf/91934501_08.pdf",
+      "license": "PDL-1.0",
+      "attribution": "文化庁「漢字出現頻度表 順位対照表（Ver.1.3）」（文化審議会国語分科会 日本語教育の標準に関するワーキンググループ 第4回 資料8）を加工して作成",
+      "kind": "fixed",
+      "raw": "skills/ja-kanji/data/raw/bunka_freq_v1_3.csv",
+      "extract": "pdf:bunka_freq_v1_3",
+      "sha256_no_bom": "4841d2d4e9eecd86651cd7f496243f1b0759088b02506dcb8418c42d87cba11b"
+    },
+    {
+      "id": "hyogai_2000",
+      "title": "表外漢字字体表（平成12年 国語審議会答申）— Wikipedia「表外漢字字体表の漢字一覧」",
+      "publisher": "国語審議会（文化庁）/ Wikipedia",
+      "url": "https://www.bunka.go.jp/kokugo_nihongo/sisaku/joho/joho/kakuki/22/tosin03/index.html",
+      "file": "https://ja.wikipedia.org/w/index.php?oldid=106766921",
+      "license": "CC-BY-SA-4.0 (Wikipedia table)",
+      "attribution": "表外漢字字体表のデータは Wikipedia「表外漢字字体表の漢字一覧」（版 oldid=106766921、CC BY-SA 4.0）による",
+      "kind": "fixed",
+      "raw": "skills/ja-kanji/data/raw/hyogai_2000.csv",
+      "extract": "html:hyogai_2000",
+      "sha256_no_bom": "f895226733578ea62a845fb0e25f2b9ec334fa5200643fe1ff39a87ef6fa7b8d"
+    },
+    {
+      "id": "kanjidic2",
+      "title": "KANJIDIC2",
+      "publisher": "Electronic Dictionary Research and Development Group (EDRDG)",
+      "url": "https://www.edrdg.org/wiki/index.php/KANJIDIC_Project",
+      "file": "https://www.edrdg.org/kanjidic/kanjidic2.xml.gz",
+      "license": "CC-BY-SA-4.0",
+      "license_url": "https://www.edrdg.org/edrdg/licence.html",
+      "attribution": "This package uses the KANJIDIC dictionary file. The file is the property of the Electronic Dictionary Research and Development Group, and is used in conformance with the Group's licence.",
+      "kind": "living",
+      "update_obligation": {"by": "EDRDG licence", "max_age_days": 30}
+    },
+    {
+      "id": "jmdict",
+      "title": "JMdict (English)",
+      "publisher": "EDRDG",
+      "url": "https://www.edrdg.org/wiki/index.php/JMdict-EDICT_Dictionary_Project",
+      "file": "https://www.edrdg.org/pub/Nihongo/JMdict_e.gz",
+      "license": "CC-BY-SA-4.0",
+      "license_url": "https://www.edrdg.org/edrdg/licence.html",
+      "attribution": "This publication has included material from the JMdict (EDICT, etc.) dictionary files in accordance with the licence provisions of the Electronic Dictionaries Research Group. See https://www.edrdg.org/",
+      "kind": "living",
+      "update_obligation": {"by": "EDRDG licence", "max_age_days": 30}
+    },
+    {
+      "id": "jmnedict",
+      "title": "JMnedict",
+      "publisher": "EDRDG",
+      "url": "https://www.edrdg.org/enamdict/enamdict_doc.html",
+      "file": "https://www.edrdg.org/pub/Nihongo/JMnedict.xml.gz",
+      "license": "CC-BY-SA-4.0",
+      "license_url": "https://www.edrdg.org/edrdg/licence.html",
+      "attribution": "This publication has included material from the JMnedict dictionary file in accordance with the licence provisions of the Electronic Dictionaries Research Group. See https://www.edrdg.org/",
+      "kind": "living",
+      "update_obligation": {"by": "EDRDG licence", "max_age_days": 30}
+    }
+  ]
+}

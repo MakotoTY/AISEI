@@ -1,0 +1,11 @@
+{
+  "sources": {
+    "jmdict": {
+      "kind": "living",
+      "fetched": "2026-12-06",
+      "version": "2026-12-06",
+      "sha256": "cd38906968b3363c4440a97ee9fbdfe107547517868e5c03dfd844ee33462135"
+    }
+  },
+  "generated": "2026-12-06"
+}
