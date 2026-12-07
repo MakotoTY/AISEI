@@ -1,0 +1,127 @@
+{
+  "name": "ja-pitch-accent",
+  "contract": "aisei-skill/v2",
+  "layer": "specific",
+  "language": "ja",
+  "summary": "Japanese (Tokyo-style) pitch accent: minimal-pair listening and speaking practice with acoustic judging.",
+  "axes": [
+    {
+      "id": "pitch.heiban",
+      "label": "平板"
+    },
+    {
+      "id": "pitch.atamadaka",
+      "label": "頭高"
+    },
+    {
+      "id": "pitch.nakadaka",
+      "label": "中高"
+    },
+    {
+      "id": "pitch.odaka",
+      "label": "尾高"
+    }
+  ],
+  "content_types": {
+    "pitch_pairs": "modules/pitch-minimal-pair/content.schema.json"
+  },
+  "modules": [
+    {
+      "id": "pitch-minimal-pair",
+      "title": "Minimal-pair pitch trainer",
+      "purpose": "The learner picks a word from minimal-pair groups (same reading, different accent), sees its accent ([ ] notation and H/L per mora), plays a model voice, records themself and gets the accent judged with a pitch curve.",
+      "component": "modules/pitch-minimal-pair/MinimalPairTrainer.vue",
+      "import": "@skills/ja-pitch-accent/modules/pitch-minimal-pair/MinimalPairTrainer.vue",
+      "props": {
+        "contentUrl": {
+          "type": "string",
+          "default": "content/pitch-minimal-pair/content.json",
+          "doc": "content file built by the factory; keep the default"
+        },
+        "judgeUrl": {
+          "type": "string",
+          "default": "/api/m/ja-pitch-accent/pitch-minimal-pair/judge",
+          "doc": "this module's runtime endpoint; keep the default"
+        },
+        "groups": {
+          "type": "string[]",
+          "optional": true,
+          "doc": "subset of minimal-pair readings (katakana) to show, in this order; default all. Use it to split practice across screens"
+        },
+        "showTarget": {
+          "type": "boolean",
+          "default": true,
+          "doc": "show the 'built for your weakest pattern' line"
+        }
+      },
+      "events": {
+        "scored": "(result: JudgeResult, itemId: string) after each judged recording; result.pass is a boolean"
+      },
+      "content": {
+        "type": "pitch_pairs",
+        "file": "content/pitch-minimal-pair/content.json",
+        "fields_for_screens": "the screen code may fetch the same JSON for overviews: {items:[{id,surface,reading,accent,type}], groups:[reading], tips:{reading:text}, target:{label,score}}"
+      },
+      "needs": [
+        "mic",
+        "server",
+        "tts"
+      ],
+      "service": "modules/pitch-minimal-pair/service.py",
+      "provides_axes": [
+        "pitch.heiban",
+        "pitch.atamadaka",
+        "pitch.nakadaka",
+        "pitch.odaka"
+      ],
+      "layout": "two columns (word list + detail) on wide screens; give it the full content width"
+    }
+  ],
+  "verifiers": [
+    {
+      "id": "accent-matches-kanjium",
+      "applies_to": "pitch_pairs",
+      "doc": "every word's accent equals Kanjium's single accent"
+    },
+    {
+      "id": "minimal-pair-valid",
+      "applies_to": "pitch_pairs",
+      "doc": "each word has a partner with the same reading and another accent"
+    },
+    {
+      "id": "judge-discriminates",
+      "applies_to": "pitch_pairs",
+      "doc": "VOICEVOX audio of the right accent passes, perturbed accents are rejected"
+    },
+    {
+      "id": "model-audio-agrees",
+      "applies_to": "pitch_pairs",
+      "doc": "the model audio is heard with the dictionary accent"
+    }
+  ],
+  "licenses": [
+    "CC-BY-SA-4.0 (Kanjium)",
+    "VOICEVOX character credit (e.g. VOICEVOX:No.7)"
+  ],
+  "credits": [
+    {
+      "name": "Kanjium",
+      "license": "CC BY-SA 4.0",
+      "url": "https://github.com/mifunetoshiro/kanjium",
+      "text": "The pitch accent notation, verb particle data, phonetics, homonyms and other additions or modifications to EDICT, KANJIDIC or KRADFILE were provided by Uros O. through his free database."
+    },
+    {
+      "name": "pydomino",
+      "license": "MIT",
+      "text": "phoneme alignment"
+    },
+    {
+      "name": "parselmouth / Praat",
+      "text": "pitch (F0) extraction"
+    },
+    {
+      "name": "FastAPI",
+      "text": "scoring server"
+    }
+  ]
+}

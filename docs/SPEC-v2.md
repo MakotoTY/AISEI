@@ -232,6 +232,8 @@ Axes: per Can-do domain (`vocab.health`, `vocab.work`, …) and `vocab.level`.
 
 `python -m factory.run --spec specs/<learner>.json [--no-llm] [--record] [--fault]`. `run.json` keeps the v1 shape (stages, iterations), so the `/factory` screen still works.
 
+Until it replaces the v1 line, P0 runs as `python -m factory.v2.run --learner shin [--no-llm] [--record] [--fault] [--code-fault]` (`factory/v2/`). The learner's device comes from `factory/fixtures/<learner>/profile.json`. Agent replies are recorded under `factory/fixtures/llm/v2/`. `--code-fault` plants a type error in the generated code as the fallback demo for the code half of the fix loop, like `--fault` does for content.
+
 | Stage | Input → output | Who decides |
 |---|---|---|
 | **01 Spec** | Learner profile (L1, UI language, device, mic yes/no), goals (Can-do ids or free text), latest radar from any skill's `diagnose` (optional) → `spec.json`: goals, level bounds per skill, target axes, constraints, **acceptance criteria** | LLM drafts; schema + "every goal maps to a Can-do id or an axis" check |
@@ -261,6 +263,16 @@ What made v1's demo work is kept: the build agent makes real mistakes (a wrong r
 - **Scaffold** (`factory/scaffold/`, hand-written, small): Vite + Vue 3 + TypeScript, router, design tokens, learner settings (UI language, furigana on/off), local attempt log, a credits page generated from license obligations, and the module loader (`import` from `skills/*/modules/*` via an alias).
 - **Generated** by 03: `src/routes.ts`, `src/screens/*.vue` (composition of modules), `src/flow.ts` (session flow and state between modules), `content/*.json`, `app.json` (which modules and endpoints are enabled).
 - **Server**: one FastAPI host. It reads `apps/<app_id>/app.json` and mounts only those module services. Without a `mic` module, no audio endpoint exists at all.
+
+As built for P0:
+
+| Part | Where | Notes |
+|---|---|---|
+| Toolchain | `package.json` at the repo root | One `node_modules/` for every generated app and every skill module (Vue, vue-router, Vite, vue-tsc). `npm install` once. |
+| Scaffold | `factory/scaffold/` | `index.html`, `vite.config.ts` (aliases `@skills` → `skills/`, `@shell` → `src/shell/`; `dedupe` keeps one Vue), `src/main.ts`, `src/shell/{App,About}.vue`, `src/shell/types.ts`. |
+| Written by the build agent | `src/app.config.ts`, `src/routes.ts`, `src/flow.ts`, `src/screens/*.{vue,ts}` | Any other path in its reply is refused, so the shell, the build config and the skills stay as they are. |
+| Written by the factory | `public/content/<module>/content.json` (+ audio), `public/content/app.json` | `app.json` lists the modules and the credits (voice credits from the content, the rest from each skill's `skill.json` `credits`). The shell's About page renders it. |
+| Server | `server/apps.py` | `AISEI_APP=<app_id> uvicorn server.apps:app`; without it, `apps/latest.json` names the app. Mounts `skills/<skill>/<module>/service.py` routers under `/api/m/<skill>/<module>` and serves `apps/<app_id>/dist`. |
 
 Example of two different products from the same line:
 
@@ -293,6 +305,20 @@ Example of two different products from the same line:
 | P3 Harness depth | holdout scenario agent + Playwright runner; 08 refresh (source check done) re-tests all apps |
 
 Done so far (2026-12-06): `skills/ja-kanji` level data and pipeline, `skills/ja-vocab` JMdict data, `sources.json` for all three skills, `factory/sources.py`.
+
+P0 status (2026-12-06): the code-generation half works end to end on the pitch skill.
+
+- `skills/ja-pitch-accent/skill.json` and its `pitch-minimal-pair` module (component, `service.py`, content schema).
+- The scaffold, the shared toolchain, and `server/apps.py`.
+- `factory/v2/` (design, codegen, code tests, a run with a fix loop over code and content).
+
+In live runs, the architect agent designed a two-screen app ("Drill" for 尾高 vs 平板 pairs, "Review" for the rest). The build agent wrote the routes, the screens and a small progress store, and they type-checked on the first try. Stage 04 caught a real content mistake (畑, which has more than one accent in Kanjium); the agent replaced it and the re-test went green. With `--code-fault`, 04 caught the planted type error and the build agent fixed the screen.
+
+Still open for P0:
+
+- Content still goes through v1's `app/public/generated/` before it is packed into the app.
+- Verifiers still live in `factory/stages/s04_test.py`, not in `skills/*/verify/`.
+- `factory.run` is still the v1 line.
 
 ## 8. Open questions
 

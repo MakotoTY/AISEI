@@ -1,0 +1,46 @@
+{
+  "name": "v2/design",
+  "recorded": "2026-12-06T19:43:31+09:00",
+  "prompt": "You are the architect agent of AISEI, a software factory that builds a personal language-learning app\nfor one learner by composing app modules from skills. Design the app: its screens, which module goes on which\nscreen, and the props each module gets.\n\nLearner spec: {\"target\": {\"axis\": \"pitch.odaka\", \"label\": \"尾高\", \"score\": 0.33}, \"summary\": \"The learner is solid on heiban and atamadaka words but weak on odaka (尾高) and only partly reliable on nakadaka. Their most common odaka mistake is leaving out the fall after the word's last mora, so the word comes out as heiban.\", \"practice_policy\": \"Focus practice on odaka words, each said as 〇〇が and paired with a heiban minimal-pair partner, so the learner drills dropping the pitch onto the particle. Mix in some nakadaka review, and take every accent from lookup.py (Kanjium), never from memory.\"}\nLearner profile: {\"l1\": \"en\", \"ui_language\": \"en\", \"device\": \"laptop\", \"mic\": true}\nModule catalog: [{\"ref\": \"ja-pitch-accent/pitch-minimal-pair\", \"title\": \"Minimal-pair pitch trainer\", \"purpose\": \"The learner picks a word from minimal-pair groups (same reading, different accent), sees its accent ([ ] notation and H/L per mora), plays a model voice, records themself and gets the accent judged with a pitch curve.\", \"props\": {\"contentUrl\": {\"type\": \"string\", \"default\": \"content/pitch-minimal-pair/content.json\", \"doc\": \"content file built by the factory; keep the default\"}, \"judgeUrl\": {\"type\": \"string\", \"default\": \"/api/m/ja-pitch-accent/pitch-minimal-pair/judge\", \"doc\": \"this module's runtime endpoint; keep the default\"}, \"groups\": {\"type\": \"string[]\", \"optional\": true, \"doc\": \"subset of minimal-pair readings (katakana) to show, in this order; default all. Use it to split practice across screens\"}, \"showTarget\": {\"type\": \"boolean\", \"default\": true, \"doc\": \"show the 'built for your weakest pattern' line\"}}, \"events\": {\"scored\": \"(result: JudgeResult, itemId: string) after each judged recording; result.pass is a boolean\"}, \"needs\": [\"mic\", \"server\", \"tts\"], \"provides_axes\": [\"pitch.heiban\", \"pitch.atamadaka\", \"pitch.nakadaka\", \"pitch.odaka\"], \"layout\": \"two columns (word list + detail) on wide screens; give it the full content width\"}]\n\nRules:\n- Use only modules from the catalog. A module whose \"needs\" the learner's device cannot meet must not be used.\n- At least one module must provide the learner's target axis (pitch.odaka).\n- 1 to 4 screens. Each screen: \"name\" (PascalCase, used as the component name), \"route\" (\"/\" for the first\n  screen, lowercase otherwise; \"/about\" is reserved), \"nav_label\" (English, 1-2 words), \"purpose\" (one sentence),\n  \"modules\": [{\"ref\": \"<catalog ref>\", \"props\": {...}}]. Only props the module declares.\n- Do not put word lists or readings in props here; the build stage picks them once the content exists.\n- Learner-facing labels are English; the practice content itself is Japanese.\n\nReply with one JSON object only:\n{\"title\":\"...\",\"subtitle\":\"...\",\"rationale\":\"one sentence\",\"screens\":[{\"name\":\"Practice\",\"route\":\"/\",\"nav_label\":\"Practice\",\"purpose\":\"...\",\"modules\":[{\"ref\":\"...\",\"props\":{}}]}]}",
+  "response": {
+    "title": "Odaka Drill",
+    "subtitle": "Drop the pitch onto the particle: 尾高 words said as 〇〇が, paired with their 平板 twins",
+    "rationale": "The learner's weakest pattern is odaka, usually said as heiban, so the main screen drills odaka/heiban minimal pairs with the particle; a second screen keeps the partly reliable nakadaka in review, and the laptop with a mic meets every need of the single catalog module.",
+    "screens": [
+      {
+        "name": "Practice",
+        "route": "/",
+        "nav_label": "Practice",
+        "purpose": "Drill odaka words against their heiban minimal-pair partners, hearing and recording each with が so the fall onto the particle is judged.",
+        "modules": [
+          {
+            "ref": "ja-pitch-accent/pitch-minimal-pair",
+            "props": {
+              "contentUrl": "content/pitch-minimal-pair/content.json",
+              "judgeUrl": "/api/m/ja-pitch-accent/pitch-minimal-pair/judge",
+              "showTarget": true
+            }
+          }
+        ]
+      },
+      {
+        "name": "Review",
+        "route": "/review",
+        "nav_label": "Review",
+        "purpose": "Mixed review of minimal-pair groups that include nakadaka words, so the partly reliable pattern stays in practice next to the odaka focus.",
+        "modules": [
+          {
+            "ref": "ja-pitch-accent/pitch-minimal-pair",
+            "props": {
+              "contentUrl": "content/pitch-minimal-pair/content.json",
+              "judgeUrl": "/api/m/ja-pitch-accent/pitch-minimal-pair/judge",
+              "showTarget": false
+            }
+          }
+        ]
+      }
+    ]
+  },
+  "cost_usd": 0.1083636,
+  "turns": 1
+}

@@ -21,17 +21,23 @@ class AgentUnavailable(RuntimeError):
     pass
 
 
+def _key(ctx: dict, name: str) -> str:
+    return ctx.get("fixture_prefix", "") + name  # e.g. "v2/" keeps the v2 line's recordings apart
+
+
 def _fixture(name: str):
     p = FIXTURES / "llm" / f"{name}.json"
     return read_json(p) if p.exists() else None
 
 
 def available(ctx: dict, name: str) -> bool:
-    return (not ctx["no_llm"] and bool(shutil.which("claude"))) or _fixture(name) is not None
+    return (not ctx["no_llm"] and bool(shutil.which("claude"))) or _fixture(_key(ctx, name)) is not None
 
 
-def call(name: str, prompt: str, ctx: dict, tools: list[str] | None = None, timeout: int = 300) -> dict:
-    """Return {"response": <json>, "source": "llm"|"recording", ...}."""
+def call(name: str, prompt: str, ctx: dict, tools: list[str] | None = None, timeout: int = 300,
+         as_text: bool = False) -> dict:
+    """Return {"response": <json>, "source": "llm"|"recording", ...}. as_text=True: response is {"text": <reply>}."""
+    name = _key(ctx, name)
     if ctx["no_llm"] or not shutil.which("claude"):
         rec = _fixture(name)
         if rec is None:
@@ -44,10 +50,13 @@ def call(name: str, prompt: str, ctx: dict, tools: list[str] | None = None, time
     try:
         envelope = json.loads(p.stdout.decode("utf-8"))
         text = envelope.get("result", "")
-        if envelope.get("is_error") or p.returncode != 0:
-            raise ValueError(text[:300])
-        m = re.search(r"\{.*\}", text, re.S)
-        response = json.loads(m.group(0))
+        if envelope.get("is_error") or p.returncode != 0 or not text.strip():
+            raise ValueError(text[:300] or f"exit {p.returncode}")
+        if as_text:
+            response = {"text": text}
+        else:
+            m = re.search(r"\{.*\}", text, re.S)
+            response = json.loads(m.group(0))
     except (ValueError, AttributeError, json.JSONDecodeError) as e:
         rec = _fixture(name)
         if rec is None:

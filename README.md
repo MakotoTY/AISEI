@@ -85,6 +85,18 @@ uvicorn server.main:app --port 8000
 # app: http://localhost:8000   factory screen: http://localhost:8000/factory
 ```
 
+### v2 line: the factory writes the app's code (in progress)
+
+The v2 line ([docs/SPEC-v2.md](docs/SPEC-v2.md)) builds software, not only content. An architect agent picks modules from the skills' catalog (`skills/*/skill.json`) and lays out the screens. The build agent then writes the app's routes and screens into `apps/<learner>/`, starting from `factory/scaffold/`. Stage 04 type-checks and builds that code, checks that every designed module is wired with declared props only, checks that the code makes no network calls, and validates the content against each module's schema. It also runs the v1 content checks (Kanjium and the audio). Failures go back to the agent that made them: code failures to the build agent, content failures to the content fix.
+
+```bash
+npm install                                   # shared toolchain at the repo root (once)
+python -m factory.v2.run --learner shin --no-llm                # replay a recorded run
+python -m factory.v2.run --learner shin --no-llm --code-fault   # replay with a planted type error
+python -m factory.v2.run --learner shin                         # live agents via `claude -p`
+AISEI_APP=shin uvicorn server.apps:app --port 8000              # serve apps/shin and its module endpoints
+```
+
 Tests:
 
 ```bash
@@ -100,7 +112,10 @@ senseicore/               contract.py (shared stdin/stdout JSON wrapper for skil
 factory/                  run.py, stages/, agent.py, fix.py, llm.py, ui/ (/factory screen), fixtures/, runs/
 server/main.py            FastAPI: /api/items, /api/judge, /api/factory/run, serves app/dist
 app/                      Vue 3 practice app (base template) + public/generated/ (factory output)
-SPEC.md                   implementation spec
+skills/*/modules/         v2 app modules (Vue component + optional service.py runtime endpoint + content schema)
+factory/v2/, scaffold/    v2 line: design, code generation, code tests; the app shell the agent builds on
+server/apps.py            v2 server: serves apps/<app_id>/dist, mounts the app's module endpoints
+SPEC.md                   implementation spec (v1); docs/SPEC-v2.md is the v2 proposal
 ```
 
 ## Scope and limits

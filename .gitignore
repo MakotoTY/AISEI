@@ -7,3 +7,4 @@ app/dist/
 factory/runs/*
 !factory/runs/.gitkeep
 .cache/
+apps/
